@@ -65,6 +65,12 @@ namespace Vitrail
             etat = Trouver<TextBlock>("Etat");
             retirer = Trouver<Button>("Retirer");
             retirer.Click += delegate { Murs.Choisir(choisi, null); };
+            Basculer(Trouver<CheckBox>("Verrou"), () => Config.Active.Verrouilles.Contains(choisi), oui =>
+            {
+                if (oui) Config.Active.Verrouilles.Add(choisi); else Config.Active.Verrouilles.Remove(choisi);
+                Config.Ecrire();
+                Curseur.Actualiser();
+            });
             RoutedEventHandler onglet = delegate
             {
                 bool w = Trouver<RadioButton>("OngletWidgets").IsChecked == true;
@@ -80,7 +86,7 @@ namespace Vitrail
             BrancherWidgets();
             var demarrage = Trouver<CheckBox>("Demarrage");
             demarrage.IsChecked = Program.AuDemarrage;
-            demarrage.Click += delegate { Program.AuDemarrage = demarrage.IsChecked == true; };
+            Basculer(demarrage, () => Program.AuDemarrage, oui => Program.AuDemarrage = oui);
 
             Murs.Change += Dessiner;
             Widgets.Change += RemplirWidgets;
@@ -163,6 +169,8 @@ namespace Vitrail
             etat.Text = Murs.Problemes.TryGetValue(choisi, out probleme) ? probleme
                 : a ? Path.GetFileName(fichier) : "Choisis un fond ci-dessous, ou dépose un fichier sur l'écran.";
             retirer.Visibility = a ? Visibility.Visible : Visibility.Collapsed;
+            Trouver<CheckBox>("Verrou").IsChecked = Config.Active.Verrouilles.Contains(choisi);
+            Trouver<UIElement>("BlocVerrou").Visibility = choisi == Ecrans.Cle(Screen.PrimaryScreen) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         // ---------- Bibliothèque ----------
@@ -246,9 +254,14 @@ namespace Vitrail
             foreach (var type in new[] { Widgets.Capteurs, Widgets.Prieres })
             {
                 var t = type;
-                var c = Trouver<CheckBox>(t == Widgets.Capteurs ? "Capteurs" : "Prieres");
-                c.Click += delegate { Widgets.Montrer(choisi, t, c.IsChecked == true); };
+                Basculer(Trouver<CheckBox>(t == Widgets.Capteurs ? "Capteurs" : "Prieres"),
+                    () => Config.Active.Widgets.Any(w => w.Ecran == choisi && w.Type == t), oui => Widgets.Montrer(choisi, t, oui));
             }
+            Trouver<Button>("ActiverLecteur").Click += delegate
+            {
+                if (Lecteur.Demander("--installer-capteurs")) RemplirWidgets();
+                else Trouver<TextBlock>("AideMesures").Text = "Le lecteur n'a pas été installé. Clique sur Activer et accepte la demande de Windows.";
+            };
             foreach (var m in Mesure.Toutes)
                 Pastille("Mesures", m.Titre, m.Id, Config.Active.Mesures, Widgets.ToutAfficher);
             for (int i = 0; i < 6; i++)
@@ -280,16 +293,23 @@ namespace Vitrail
             Trouver<Slider>("Volume").ValueChanged += (o, e) => { if (!remplit) { p.Volume = e.NewValue; Config.Ecrire(); } };
         }
 
+        // Pas « Click » : les lecteurs d'écran ne le déclenchent pas. Sans effet quand l'affichage ne fait que suivre le réglage.
+        static void Basculer(CheckBox c, Func<bool> actuel, Action<bool> faire)
+        {
+            RoutedEventHandler h = delegate { bool oui = c.IsChecked == true; if (oui != actuel()) faire(oui); };
+            c.Checked += h;
+            c.Unchecked += h;
+        }
+
         void Pastille(string panneau, string texte, string id, List<string> liste, Action apres)
         {
             var c = new CheckBox { Content = texte, Tag = id, IsChecked = liste.Contains(id), Style = (Style)Fenetre.FindResource("Pastille") };
-            c.Click += delegate
+            Basculer(c, () => liste.Contains(id), oui =>
             {
-                liste.Remove(id);
-                if (c.IsChecked == true) liste.Add(id);
+                if (oui) liste.Add(id); else liste.Remove(id);
                 Config.Ecrire();
                 apres();
-            };
+            });
             Trouver<WrapPanel>(panneau).Children.Add(c);
         }
 
@@ -323,15 +343,19 @@ namespace Vitrail
                 ? "Sur l'écran, fais glisser les widgets. Coin bleu ou molette : taille. Flèches : au pixel près."
                 : placer.IsEnabled ? "Déplace les widgets directement sur l'écran." : "Active un widget pour l'afficher sur cet écran.";
 
+            bool lecteur = Lecteur.Installe;
             var absentes = new List<string>();
             foreach (CheckBox c in Trouver<WrapPanel>("Mesures").Children)
             {
-                bool la = Widgets.Mesures.Count == 0 || Widgets.Mesures.ContainsKey((string)c.Tag);
+                var m = Mesure.Trouver((string)c.Tag);
+                bool la = Widgets.Mesures.Count == 0 || Widgets.Mesures.ContainsKey(m.Id) || m.Lecteur && lecteur;
                 c.Opacity = la ? 1 : .55;
-                if (!la) absentes.Add((string)c.Content);
+                if (!la && !m.Lecteur) absentes.Add(m.Titre);
             }
-            Trouver<TextBlock>("AideMesures").Text = absentes.Count == 0 ? ""
-                : "Pas de valeur pour l'instant : " + string.Join(", ", absentes) + ". Windows ne les donne pas : elles apparaissent quand HWiNFO est ouvert, une fois cochées dans son onglet « Gadget ».";
+            Trouver<UIElement>("ActiverLecteur").Visibility = lecteur ? Visibility.Collapsed : Visibility.Visible;
+            Trouver<TextBlock>("AideMesures").Text = !lecteur
+                ? "La température CPU, le point chaud et la puissance GPU demandent un petit lecteur avec droits administrateur. Il ne tourne que si l'une de ces mesures est affichée."
+                : absentes.Count > 0 ? "Pas de valeur sur ce PC : " + string.Join(", ", absentes) + "." : "";
 
             Action<string, string> ecrire = (n, v) => { var t = Trouver<TextBox>(n); if (!t.IsKeyboardFocused) t.Text = v; };
             ecrire("Ville", p.Ville);

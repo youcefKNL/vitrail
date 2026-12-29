@@ -13,7 +13,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Vitrail")]
 [assembly: AssemblyProduct("Vitrail")]
 [assembly: AssemblyDescription("Fonds d'écran animés et widgets")]
-[assembly: AssemblyVersion("1.1.0")]
+[assembly: AssemblyVersion("1.2.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Vitrail
@@ -51,9 +51,11 @@ namespace Vitrail
         }
 
         [STAThread]
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
-            if (args.Contains("--desinstaller")) { Desinstaller(); return; }
+            if (args.Contains("--installer-capteurs")) return Lecteur.Installer();
+            if (args.Contains("--desinstaller-capteurs")) return Lecteur.Desinstaller();
+            if (args.Contains("--desinstaller")) { Desinstaller(); return 0; }
             if (!Essai && !Application.ExecutablePath.Equals(Installe, StringComparison.OrdinalIgnoreCase))
             {
                 try { Installer(); }
@@ -61,12 +63,12 @@ namespace Vitrail
                 {
                     MessageBox.Show("L'installation n'a pas pu se terminer.\n\n" + e.Message, "Vitrail");
                 }
-                return;
+                return 0;
             }
             bool premier;
             using (new Mutex(true, Essai ? "VitrailEssai" : "Vitrail", out premier))
             {
-                if (!premier) { PostMessage((IntPtr)0xFFFF, MsgOuvrir, IntPtr.Zero, IntPtr.Zero); return; }
+                if (!premier) { PostMessage((IntPtr)0xFFFF, MsgOuvrir, IntPtr.Zero, IntPtr.Zero); return 0; }
                 Application.EnableVisualStyles();
                 var ecoute = new Ecoute();
                 var adhan = new MenuItem("Arrêter l'adhan", delegate { Widgets.ArreterAdhan(); }) { Visible = false };
@@ -89,6 +91,7 @@ namespace Vitrail
                 }
                 GC.KeepAlive(ecoute);
             }
+            return 0;
         }
 
         static void Ouvrir()
@@ -164,6 +167,7 @@ namespace Vitrail
                 MessageBoxButtons.OKCancel) != DialogResult.OK) return;
             FermerInstallee();
             AuDemarrage = false;
+            if (Lecteur.Installe) Lecteur.Demander("--desinstaller-capteurs");
             Registry.CurrentUser.DeleteSubKey(CleDesinstaller, false);
             File.Delete(Raccourci);
             if (Directory.Exists(Donnees)) Directory.Delete(Donnees, true);

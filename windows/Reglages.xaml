@@ -129,7 +129,11 @@
     </Border>
 
     <DockPanel Margin="4,16,4,16">
-      <Button x:Name="Retirer" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Margin="12,0,0,0" Content="Retirer le fond"/>
+      <Button x:Name="Retirer" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Margin="16,0,0,0" Content="Retirer le fond"/>
+      <StackPanel x:Name="BlocVerrou" DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" ToolTip="Le curseur ne peut plus entrer sur cet écran. Le tactile continue d'y marcher.">
+        <TextBlock Text="Bloquer le curseur" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <CheckBox x:Name="Verrou" Style="{StaticResource Interrupteur}" VerticalAlignment="Center" AutomationProperties.Name="Bloquer le curseur sur cet écran"/>
+      </StackPanel>
       <StackPanel VerticalAlignment="Center" MinHeight="42">
         <TextBlock x:Name="Nom" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="Etat" Foreground="{DynamicResource Second}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
@@ -161,7 +165,10 @@
               <TextBlock Text="Capteurs du PC" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
             <WrapPanel x:Name="Mesures" Margin="0,10,0,0"/>
-            <TextBlock x:Name="AideMesures" Style="{StaticResource Legende}"/>
+            <DockPanel>
+              <Button x:Name="ActiverLecteur" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Content="Activer…" Margin="12,0,0,0" AutomationProperties.Name="Activer la température du processeur"/>
+              <TextBlock x:Name="AideMesures" Style="{StaticResource Legende}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
 
             <Border Height="1" Background="{DynamicResource Discret}" Margin="0,14"/>
 

@@ -29,6 +29,7 @@ namespace Vitrail
     {
         public Dictionary<string, string> Fonds = new Dictionary<string, string>();
         public List<string> Bibliotheque = new List<string>();
+        public List<string> Verrouilles = new List<string>();   // écrans interdits au curseur
         public List<Pose> Widgets = new List<Pose>();
         public List<string> Mesures = new List<string> { "gpuTemp", "cpuTemp", "gpuHot", "gpuUse", "cpuUse", "vram", "ram", "gpuPow" };
         public ReglagesPriere Priere = new ReglagesPriere();
@@ -39,7 +40,7 @@ namespace Vitrail
         public static void Lire()
         {
             if (!File.Exists(Fichier)) return;
-            try { Active = new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(Fichier)) ?? new Config(); }
+            try { Active = new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(Fichier)) ?? new Config(); Active.Mesures.RemoveAll(id => Mesure.Toutes.All(m => m.Id != id)); }
             catch (Exception e)
             {
                 if (!(e is ArgumentException || e is InvalidOperationException)) throw;

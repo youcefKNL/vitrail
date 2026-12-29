@@ -1,8 +1,7 @@
 // Mesures du PC, lues directement dans Windows : ni pilote, ni droits administrateur, ni réseau.
-// Trois mesures viennent de HWiNFO s'il est ouvert (valeurs « Gadget »), car Windows ne les donne pas.
+// Trois mesures demandent le lecteur à part (Lecteur.cs), car Windows ne les donne pas.
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -13,23 +12,25 @@ namespace Vitrail
 {
     public sealed class Mesure
     {
-        public string Id, Nom, Unite, HWiNFO;
-        public bool Jauge;
+        public string Id, Nom, Unite;
+        public bool Jauge, Lecteur;
         public double Max, Chaud = double.MaxValue, Critique = double.MaxValue;
 
         public static readonly Mesure[] Toutes =
         {
-            new Mesure { Id = "gpuTemp", Nom = "GPU", Unite = "°", Jauge = true, Max = 100, Chaud = 75, Critique = 85, HWiNFO = "^Température GPU$|^GPU Temperature$" },
-            new Mesure { Id = "cpuTemp", Nom = "CPU", Unite = "°", Jauge = true, Max = 100, Chaud = 80, Critique = 90, HWiNFO = "Tctl|Tdie|^CPU Package$" },
-            new Mesure { Id = "gpuHot", Nom = "Point chaud", Unite = "°", Jauge = true, Max = 110, Chaud = 85, Critique = 95, HWiNFO = "point chaud du GPU|hot ?spot" },
+            new Mesure { Id = "gpuTemp", Nom = "GPU", Unite = "°", Jauge = true, Max = 100, Chaud = 75, Critique = 85 },
+            new Mesure { Id = "cpuTemp", Nom = "CPU", Unite = "°", Jauge = true, Max = 100, Chaud = 80, Critique = 90, Lecteur = true },
+            new Mesure { Id = "gpuHot", Nom = "Point chaud", Unite = "°", Jauge = true, Max = 110, Chaud = 85, Critique = 95, Lecteur = true },
             new Mesure { Id = "gpuUse", Nom = "GPU charge", Unite = "%", Max = 100 },
             new Mesure { Id = "cpuUse", Nom = "CPU charge", Unite = "%", Max = 100 },
             new Mesure { Id = "vram", Nom = "VRAM", Unite = "Go", Max = 16, Chaud = .90, Critique = .97 },
             new Mesure { Id = "ram", Nom = "RAM", Unite = "Go", Max = 32, Chaud = .85, Critique = .95 },
-            new Mesure { Id = "gpuPow", Nom = "GPU puissance", Unite = "W", Max = 340, Chaud = 320, Critique = 400, HWiNFO = "Total Board Power|GPU PPT|ASIC Power" },
+            new Mesure { Id = "gpuPow", Nom = "GPU puissance", Unite = "W", Max = 340, Chaud = 320, Critique = 400, Lecteur = true },
             new Mesure { Id = "gpuFan", Nom = "Ventilateur GPU", Unite = "tr/min", Max = 3500 },
             new Mesure { Id = "disque", Nom = "Disque C:", Unite = "%", Max = 100, Chaud = 85, Critique = 95 },
         };
+
+        public static Mesure Trouver(string id) { return Toutes.First(m => m.Id == id); }
 
         // Nom complet, pour le choix dans les réglages.
         public string Titre { get { return Jauge ? (Id == "gpuHot" ? "Point chaud GPU" : "Température " + Nom) : Nom; } }
@@ -134,7 +135,7 @@ namespace Vitrail
                 r["disque"] = new[] { 100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize, 100 };
             }
             catch (IOException) { }
-            HWiNFO(r);
+            Lecteur.Completer(r);
             return r;
         }
 
@@ -158,23 +159,6 @@ namespace Vitrail
                 r["gpuFan"] = new double[] { Marshal.ReadInt32(t, 48), 3500 };
             }
             finally { Marshal.FreeHGlobal(t); }
-        }
-
-        static void HWiNFO(Dictionary<string, double[]> r)
-        {
-            using (var k = Registry.CurrentUser.OpenSubKey(@"Software\HWiNFO64\VSB"))
-            {
-                if (k == null) return;
-                for (int i = 0; ; i++)
-                {
-                    var nom = k.GetValue("Label" + i) as string;
-                    if (string.IsNullOrEmpty(nom)) return;
-                    var m = Mesure.Toutes.FirstOrDefault(x => x.HWiNFO != null && Regex.IsMatch(nom, x.HWiNFO, RegexOptions.IgnoreCase));
-                    double v;
-                    if (m != null && double.TryParse(Convert.ToString(k.GetValue("ValueRaw" + i)).Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v))
-                        r[m.Id] = new[] { v, m.Max };
-                }
-            }
         }
     }
 }

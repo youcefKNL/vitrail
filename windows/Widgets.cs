@@ -156,7 +156,7 @@ namespace Vitrail
         {
             Sonner(DateTime.Now);
             if (affiches.Count == 0) return;
-            if (tour++ % 2 == 0 && affiches.Any(w => w.Pose.Type == Capteurs)) LireMesures(null);
+            if (tour++ % 2 == 0 && affiches.Any(w => w.Pose.Type == Capteurs && Visible(w))) LireMesures(null);
             foreach (var w in affiches)
                 if (w.Pose.Type == Prieres && Visible(w)) w.Dessiner();
         }
@@ -189,6 +189,9 @@ namespace Vitrail
                 var e = Ecrans.Trouver(p.Ecran);
                 if (e != null) affiches.Add(new Widget(p, e, p.Ecran == EnPlacement));
             }
+            Curseur.Actualiser();
+            // Plus aucun widget capteurs : le lecteur n'a plus de raison de tourner.
+            if (affiches.All(w => w.Pose.Type != Capteurs)) ThreadPool.QueueUserWorkItem(delegate { Lecteur.Fermer(); });
             Change();
         }
 

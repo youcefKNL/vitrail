@@ -23,9 +23,22 @@ foreach ($p in $png) {
 foreach ($p in $png) { $w.Write([byte[]]$p.o) }
 $w.Close()
 
+# Le lecteur de capteurs, compressé et rangé dans Vitrail avec ses bibliothèques, ses licences et le pilote
+$l = "$PSScriptRoot\lecteur"
+& "$net\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ /warnaserror /platform:x64 "/out:$sortie\VitrailCapteurs.exe" "/win32icon:$ico" `
+  "/r:$l\bibliotheques\LibreHardwareMonitorLib.dll" /r:System.Core.dll "$l\Lecteur.cs"
+if ($LASTEXITCODE) { throw 'Compilation du lecteur échouée' }
+$paquet = "$sortie\paquet"; New-Item -ItemType Directory -Force $paquet | Out-Null
+$ressources = foreach ($f in Get-Item "$sortie\VitrailCapteurs.exe", "$l\bibliotheques\*.dll", "$l\licences\*.txt", "$l\PawnIO_setup.exe") {
+  $de = [IO.File]::OpenRead($f.FullName); $vers = [IO.File]::Create("$paquet\$($f.Name).gz")
+  $zip = New-Object IO.Compression.GZipStream $vers, ([IO.Compression.CompressionLevel]::Optimal)
+  $de.CopyTo($zip); $zip.Dispose(); $de.Dispose()
+  "/resource:$paquet\$($f.Name).gz,lecteur/$($f.Name)"
+}
+
 $exe = "$sortie\Vitrail-Windows.exe"
 & "$net\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ /warnaserror "/out:$exe" "/win32icon:$ico" "/win32manifest:$PSScriptRoot\app.manifest" `
-  "/resource:$PSScriptRoot\Reglages.xaml,Reglages.xaml" "/lib:$net\WPF" `
+  $ressources "/resource:$PSScriptRoot\Reglages.xaml,Reglages.xaml" "/lib:$net\WPF" `
   /r:System.dll /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
   /r:System.Xaml.dll /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsFormsIntegration.dll `
   "$PSScriptRoot\*.cs"
@@ -38,4 +51,7 @@ foreach ($c in @(1920,1080,1920,1080), @(1920,1080,720,2560), @(1080,1920,1920,1
   if ($r.X -gt 0 -or $r.Y -gt 0 -or $r.Right -lt $c[2] -or $r.Bottom -lt $c[3] -or
       [Math]::Abs($r.Width * $c[1] - $r.Height * $c[0]) -gt [Math]::Max($c[0], $c[1])) { throw "Cadrage faux : $c -> $r" }
 }
+# Le curseur sort par le point autorisé le plus proche
+$q = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Vitrail.Curseur')::Sortie((New-Object Drawing.Point 2000, 1500), [Drawing.Rectangle[]]@((New-Object Drawing.Rectangle 0, 0, 1920, 1080)))
+if ($q.X -ne 1919 -or $q.Y -ne 1079) { throw "Sortie du curseur fausse : $q" }
 "OK  $exe  $([Math]::Round((Get-Item $exe).Length / 1KB)) Ko"
