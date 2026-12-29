@@ -41,6 +41,8 @@ $exe = Join-Path (Split-Path $PSScriptRoot) 'Vitrail-Windows.exe'
   $ressources "/resource:$PSScriptRoot\Reglages.xaml,Reglages.xaml" "/lib:$net\WPF" `
   /r:System.dll /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
   /r:System.Xaml.dll /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsFormsIntegration.dll `
+  /r:System.Runtime.dll /r:System.Threading.Tasks.dll /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll `
+  ('Foundation', 'Storage', 'System', 'Media', 'Graphics' | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\Windows.$_.winmd" }) `
   "$PSScriptRoot\*.cs"
 if ($LASTEXITCODE) { throw 'Compilation échouée' }
 

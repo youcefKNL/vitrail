@@ -209,10 +209,19 @@
     </Border>
 
     <Border Background="{DynamicResource Carte}" CornerRadius="12" Padding="16,10" Margin="0,12,0,0">
+      <StackPanel>
       <DockPanel>
         <CheckBox x:Name="Demarrage" DockPanel.Dock="Right" Style="{StaticResource Interrupteur}" AutomationProperties.Name="Ouvrir au démarrage"/>
         <TextBlock Text="Ouvrir au démarrage" VerticalAlignment="Center"/>
       </DockPanel>
+      <DockPanel Margin="0,12,0,0">
+        <CheckBox x:Name="Verrouillage" DockPanel.Dock="Right" Style="{StaticResource Interrupteur}" AutomationProperties.Name="Mettre aussi mon fond sur l'écran verrouillé"/>
+        <StackPanel Margin="0,0,16,0">
+          <TextBlock Text="Mettre aussi mon fond sur l'écran verrouillé"/>
+          <TextBlock x:Name="EtatVerrouillage" Style="{StaticResource Legende}" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+      </DockPanel>
+      </StackPanel>
     </Border>
   </StackPanel>
 </Window>

@@ -125,26 +125,32 @@ namespace Vitrail
             return new Rectangle((ecran.Width - l) / 2, (ecran.Height - h) / 2, l, h);
         }
 
-        static Image Charger(string fichier, Size ecran)
+        public static Image Ouvrir(string fichier)
         {
             // Copie en mémoire : le fichier reste libre d'être déplacé ou supprimé.
             var source = Image.FromStream(new MemoryStream(File.ReadAllBytes(fichier)));
+            if (!ImageAnimator.CanAnimate(source) && source.PropertyIdList.Contains(0x112))   // photo de téléphone prise de travers
+            {
+                int o = source.GetPropertyItem(0x112).Value[0];
+                var rot = new[] { 0, 0, 4, 2, 6, 5, 1, 7, 3 };
+                if (o < rot.Length) source.RotateFlip((RotateFlipType)rot[o]);
+            }
+            return source;
+        }
+
+        static Image Charger(string fichier, Size ecran)
+        {
+            var source = Ouvrir(fichier);
             if (ImageAnimator.CanAnimate(source)) return source;
             using (source)
             {
-                if (source.PropertyIdList.Contains(0x112))   // photo de téléphone prise de travers
-                {
-                    int o = source.GetPropertyItem(0x112).Value[0];
-                    var rot = new[] { 0, 0, 4, 2, 6, 5, 1, 7, 3 };
-                    if (o < rot.Length) source.RotateFlip((RotateFlipType)rot[o]);
-                }
                 var b = new Bitmap(ecran.Width, ecran.Height, PixelFormat.Format32bppPArgb);
                 using (var g = Graphics.FromImage(b)) Dessiner(g, source, ecran);
                 return b;
             }
         }
 
-        static void Dessiner(Graphics g, Image i, Size ecran)
+        public static void Dessiner(Graphics g, Image i, Size ecran)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.Half;
@@ -220,6 +226,13 @@ namespace Vitrail
         {
             var e = Config.Active.Etendus;
             return e.Contains(ecran) && e.Count > 1 ? e : new List<string> { ecran };
+        }
+
+        // La surface sur laquelle s'étale le fond de cet écran.
+        public static Rectangle Zone(Screen ecran)
+        {
+            var g = Groupe(Ecrans.Cle(ecran));
+            return Screen.AllScreens.Where(s => g.Contains(Ecrans.Cle(s))).Select(s => s.Bounds).Aggregate(ecran.Bounds, Rectangle.Union);
         }
 
         public static void Choisir(string ecran, string fichier)

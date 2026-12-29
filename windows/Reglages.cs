@@ -88,16 +88,29 @@ namespace Vitrail
             demarrage.IsChecked = Program.AuDemarrage;
             Basculer(demarrage, () => Program.AuDemarrage, oui => Program.AuDemarrage = oui);
 
+            var verrouillage = Trouver<CheckBox>("Verrouillage");
+            verrouillage.IsChecked = Config.Active.Verrouillage;
+            Basculer(verrouillage, () => Config.Active.Verrouillage, oui => { Verrouillage.Regler(oui); DireVerrouillage(); });
+            DireVerrouillage();
+            Verrouillage.Change += DireVerrouillage;
+
             Murs.Change += Dessiner;
             Widgets.Change += RemplirWidgets;
             Fenetre.Closed += delegate
             {
+                Verrouillage.Change -= DireVerrouillage;
                 Murs.Change -= Dessiner;
                 Widgets.Change -= RemplirWidgets;
                 if (Widgets.EnPlacement != null) Widgets.Placer(null);
             };
             Dessiner();
             System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(Fenetre);
+        }
+
+        void DireVerrouillage()
+        {
+            Trouver<TextBlock>("EtatVerrouillage").Text = Verrouillage.Probleme
+                ?? "Une image fixe du fond de l'écran principal : Windows n'y accepte pas de vidéo. Si tu utilisais « Windows à la une », tu devras le remettre toi-même dans les Paramètres.";
         }
 
         T Trouver<T>(string n) { return (T)Fenetre.FindName(n); }

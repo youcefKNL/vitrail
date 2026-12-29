@@ -31,6 +31,8 @@ namespace Vitrail
         public List<string> Etendus = new List<string>();       // écrans qui se partagent un seul fond
         public List<string> Bibliotheque = new List<string>();
         public List<string> Verrouilles = new List<string>();   // écrans interdits au curseur
+        public bool Verrouillage;                              // le fond aussi sur l'écran verrouillé
+        public string ImageVerrou;                             // ce que montre l'écran verrouillé, null si ce n'est pas nous
         public List<Pose> Widgets = new List<Pose>();
         public List<string> Mesures = new List<string> { "gpuTemp", "cpuTemp", "gpuHot", "gpuUse", "cpuUse", "vram", "ram", "gpuPow" };
         public ReglagesPriere Priere = new ReglagesPriere();

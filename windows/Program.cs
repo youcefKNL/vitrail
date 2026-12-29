@@ -26,7 +26,7 @@ namespace Vitrail
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
 
         // Développement : tourne sans s'installer, avec ses propres réglages, à côté de la version installée.
-        static readonly bool Essai = Environment.GetCommandLineArgs().Contains("--essai");
+        public static readonly bool Essai = Environment.GetCommandLineArgs().Contains("--essai");
         public static readonly string Donnees = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Essai ? "Vitrail-essai" : "Vitrail");
         static readonly string Dossier = Path.Combine(
@@ -87,6 +87,7 @@ namespace Vitrail
                     icone.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Ouvrir(); };
                     Config.Lire();
                     Murs.Demarrer();
+                    Murs.Change += Verrouillage.Actualiser;
                     Widgets.Demarrer();
                     Murs.ToutAfficher();
                     SystemEvents.DisplaySettingsChanged += delegate { Murs.ToutAfficher(); };
@@ -188,6 +189,9 @@ namespace Vitrail
             if (MessageBox.Show("Désinstaller Vitrail ? Tes images et vidéos ne sont pas touchées.", "Vitrail",
                 MessageBoxButtons.OKCancel) != DialogResult.OK) return;
             FermerInstallee();
+            Config.Lire();
+            try { if (Config.Active.ImageVerrou != null) Verrouillage.Rendre(); }
+            catch (Exception) { }   // l'écran verrouillé garde son image, la désinstallation continue
             AuDemarrage = false;
             if (Lecteur.Installe) Lecteur.Demander("--desinstaller-capteurs");
             Registry.CurrentUser.DeleteSubKey(CleDesinstaller, false);

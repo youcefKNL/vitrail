@@ -28,6 +28,7 @@
 | Vidéos, GIF et images, écran par écran | ✓ | ✓ |
 | Bibliothèque et glisser-déposer | ✓ | ✓ |
 | Un seul fond étendu sur plusieurs écrans | ✓ | ✓ |
+| Ton fond, en image fixe, sur l'écran verrouillé (au choix) | ✓ | ✓ |
 | Pause automatique, ouverture au démarrage | ✓ | ✓ |
 | Widgets capteurs et horaires de prière | ✓ | |
 | Blocage du curseur | ✓ | |
@@ -47,7 +48,7 @@ Au premier lancement, macOS le bloque pour la même raison. Va dans *Réglages S
 
 **Un seul fond sur plusieurs écrans** : choisis-les à côté de *Étendre le fond sur*. Les autres, comme un écran de contrôle, gardent le leur. Pour deux écrans côte à côte, prends une image ou une vidéo très large, par exemple en 3840 × 1080 : une vidéo ordinaire sera coupée en haut et en bas.
 
-Ferme la fenêtre : le fond continue. L'icône près de l'horloge (barre des menus sur Mac) sert à rouvrir Vitrail ou à le quitter. Ton fond d'écran d'origine n'est jamais modifié : il revient dès que tu quittes.
+Ferme la fenêtre : le fond continue. L'icône près de l'horloge (barre des menus sur Mac) sert à rouvrir Vitrail ou à le quitter. Ton fond d'écran d'origine revient dès que tu quittes.
 
 Vitrail s'ouvre avec l'ordinateur. Un interrupteur dans la fenêtre permet de l'éviter.
 
@@ -108,6 +109,7 @@ Une idée, un bug ? [Ouvre un ticket](https://github.com/youcefKNL/vitrail/issue
 
 - Pauses when a window covers the screen, starts with your computer, updates itself.
 - Windows: drag-and-drop desktop widgets for your sensor panel (CPU and GPU temperature, load, VRAM, RAM, fan) and prayer times with adhan.
+- Optional still picture of your wallpaper on the lock screen.
 - Span one wallpaper across several monitors, leaving the others alone.
 - Windows: lock the mouse cursor out of a secondary monitor.
 

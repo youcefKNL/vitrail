@@ -12,6 +12,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: ./windows/construire.ps1
         shell: powershell
+      - name: Essai réel de l'écran verrouillé
+        shell: powershell
+        run: |
+          $v = [Reflection.Assembly]::LoadFrom("$PWD\Vitrail-Windows.exe").GetType('Vitrail.Verrouillage')
+          $v::Poser("$PWD\icone.png")
+          [void][Windows.System.UserProfile.LockScreen, Windows.System.UserProfile, ContentType = WindowsRuntime]
+          "écran verrouillé : $([Windows.System.UserProfile.LockScreen]::OriginalImageFile)"
+          if ([Windows.System.UserProfile.LockScreen]::OriginalImageFile -notmatch 'icone') { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: Vitrail-Windows.exe }
       - name: Publier
@@ -45,15 +53,22 @@ jobs:
           id=io.github.youcefknl.vitrail; defaults delete $id etendus || true
           open sortie/Vitrail.app; sleep 5; screencapture -x sortie/avant-clic.png
           export LANG=fr_FR.UTF-8
-          bouton() { osascript mac/essai-clic.applescript "le fond sur $1"; sleep 2; }
+          bouton() { osascript mac/essai-clic.applescript "$1"; sleep 2; }
           compte() { defaults read $id $1 | grep -c "$2" || true; }
-          bouton "Essai"; bouton "Apple Virtual"
+          bouton "le fond sur Essai"; bouton "le fond sur Apple Virtual"
           echo "étendus $(compte etendus -), fonds $(compte fonds essai.mov)"
           test "$(compte etendus -)" = 2; test "$(compte fonds essai.mov)" = 2
           screencapture -x sortie/deux-1.png sortie/deux-2.png
-          bouton "Essai"; echo "après retrait : étendus $(compte etendus -), fonds $(compte fonds essai.mov)"
+          bouton "le fond sur Essai"; echo "après retrait : étendus $(compte etendus -), fonds $(compte fonds essai.mov)"
           test "$(compte etendus -)" = 1; test "$(compte fonds essai.mov)" = 2
-          kill %1; sleep 3; pgrep -x Vitrail; pkill -x Vitrail
+          # Écran verrouillé : le papier peint devient notre image, puis l'ancien revient quand on quitte.
+          papier() { swift -e 'import AppKit; print(NSWorkspace.shared.desktopImageURL(for: NSScreen.screens[0])!.path)'; }
+          avant=$(papier); bouton "mon fond sur l'écran verrouillé"; sleep 3; pendant=$(papier); cp "$pendant" sortie/verrou.png
+          echo "papier peint : $avant puis $pendant"
+          case "$pendant" in *"/Application Support/Vitrail/"*) ;; *) exit 1;; esac
+          kill %1; sleep 3; pgrep -x Vitrail
+          osascript -e 'quit app "Vitrail"'; sleep 3; echo "après avoir quitté : $(papier)"; test "$(papier)" = "$avant"
+          defaults delete $id verrouillage
       - name: Essai réel de la mise à jour, depuis une fausse version 0.0.1
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |

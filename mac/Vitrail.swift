@@ -105,6 +105,86 @@ extension NSScreen {
     }
 }
 
+/// Écran verrouillé : macOS y montre le papier peint, jamais une vidéo d'appli. Vitrail y met donc une image fixe du fond,
+/// et remet le papier peint d'origine quand il quitte ou quand l'option est coupée.
+@MainActor final class Verrou {
+    private static let dossier = URL.applicationSupportDirectory.appendingPathComponent("Vitrail", isDirectory: true)
+    private var poses: [String: String] = [:]   // écran : ce que montre son papier peint
+    private var taches: [String: Task<Void, Never>] = [:]
+    private var origines: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "papiersPeints") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "papiersPeints") }
+    }
+
+    /// shortcut: seulement le bureau (Space) affiché, à étendre si quelqu'un met un papier peint différent par bureau.
+    func poser(_ ecran: NSScreen, _ fichier: URL, image: Bool, zone: CGRect, erreur: @escaping @MainActor (String) -> Void) {
+        let cle = ecran.cle, cadre = ecran.frame, echelle = ecran.backingScaleFactor
+        let voulu = "\(fichier.path)|\(cadre)|\(echelle)|\(zone)"
+        guard poses[cle] != voulu else { return }
+        poses[cle] = voulu
+        taches[cle]?.cancel()
+        taches[cle] = Task {
+            do {
+                let source = try await Self.extraire(fichier, image: image)
+                let png = try Self.dessiner(source, cadre, echelle, zone)
+                guard !Task.isCancelled, let ecran = NSScreen.screens.first(where: { $0.cle == cle }) else { return }
+                let espace = NSWorkspace.shared
+                if let avant = espace.desktopImageURL(for: ecran), avant.deletingLastPathComponent().path != Self.dossier.path {
+                    origines[cle] = avant.path
+                }
+                try FileManager.default.createDirectory(at: Self.dossier, withIntermediateDirectories: true)
+                // Un nom neuf à chaque fois : macOS garde en mémoire l'ancienne image d'un même fichier.
+                let neuf = Self.dossier.appendingPathComponent("\(cle)-\(UUID().uuidString).png")
+                try png.write(to: neuf)
+                try espace.setDesktopImageURL(neuf, for: ecran, options: [:])
+                menage(cle, sauf: neuf)
+            } catch {
+                poses[cle] = nil
+                erreur("L'écran verrouillé n'a pas pu changer : \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func rendre(_ cle: String) {
+        taches.removeValue(forKey: cle)?.cancel()
+        poses[cle] = nil
+        guard let avant = origines[cle], let ecran = NSScreen.screens.first(where: { $0.cle == cle }) else { return }
+        guard (try? NSWorkspace.shared.setDesktopImageURL(URL(fileURLWithPath: avant), for: ecran, options: [:])) != nil else { return }
+        origines[cle] = nil
+        menage(cle, sauf: nil)
+    }
+
+    func toutRendre() { origines.keys.forEach(rendre) }
+
+    private func menage(_ cle: String, sauf: URL?) {
+        let f = (try? FileManager.default.contentsOfDirectory(at: Self.dossier, includingPropertiesForKeys: nil)) ?? []
+        for u in f where u.lastPathComponent.hasPrefix(cle) && u.lastPathComponent != sauf?.lastPathComponent { try? FileManager.default.removeItem(at: u) }
+    }
+
+    private static func extraire(_ fichier: URL, image: Bool) async throws -> CGImage {
+        if image {
+            guard let i = NSImage(contentsOf: fichier)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { throw CocoaError(.fileReadCorruptFile) }
+            return i
+        }
+        let film = AVURLAsset(url: fichier), g = AVAssetImageGenerator(asset: film)
+        g.appliesPreferredTrackTransform = true
+        // Au tiers de la vidéo : le début est souvent noir.
+        return try await g.image(at: CMTimeMultiplyByRatio(film.load(.duration), multiplier: 1, divisor: 3)).image
+    }
+
+    /// La part du fond visible sur cet écran.
+    private static func dessiner(_ i: CGImage, _ cadre: CGRect, _ k: CGFloat, _ zone: CGRect) throws -> Data {
+        guard let c = CGContext(data: nil, width: Int(cadre.width * k), height: Int(cadre.height * k), bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { throw CocoaError(.fileWriteUnknown) }
+        c.interpolationQuality = .high
+        c.scaleBy(x: k, y: k)
+        c.draw(i, in: couvrir(CGSize(width: i.width, height: i.height), zone.size).offsetBy(dx: zone.minX - cadre.minX, dy: zone.minY - cadre.minY))
+        guard let r = c.makeImage(), let d = NSBitmapImageRep(cgImage: r).representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+        return d
+    }
+}
+
 @MainActor final class Murs: ObservableObject {
     @Published var ecrans = NSScreen.screens
     @Published var choix = UserDefaults.standard.dictionary(forKey: "fonds") as? [String: String] ?? [:]
@@ -116,6 +196,13 @@ extension NSScreen {
     @Published var etendus = UserDefaults.standard.stringArray(forKey: "etendus") ?? [] {
         didSet { UserDefaults.standard.set(etendus, forKey: "etendus") }
     }
+    @Published var verrouillage = UserDefaults.standard.bool(forKey: "verrouillage") {
+        didSet {
+            UserDefaults.standard.set(verrouillage, forKey: "verrouillage")
+            accorderVerrou()
+        }
+    }
+    let verrou = Verrou()
     private var affiches: [String: Affichage] = [:]   // rangés sous le premier écran du groupe
 
     /// Les écrans qui partagent le fond de celui-ci, lui compris, même débranchés.
@@ -146,6 +233,7 @@ extension NSScreen {
         poser(groupe(cle), fichier?.path)
         if let fichier { ajouter([fichier]) }
         afficher(cle)
+        accorderVerrou()
     }
 
     func ajouter(_ fichiers: [URL]) {
@@ -159,7 +247,20 @@ extension NSScreen {
         affiches = [:]
         problemes = [:]
         Set(choix.keys.map { groupe($0)[0] }).forEach(afficher)
+        accorderVerrou()
     }
+
+    private func accorderVerrou() {
+        for e in ecrans {
+            let c = e.cle
+            if verrouillage, let chemin = choix[c], FileManager.default.fileExists(atPath: chemin) {
+                let url = URL(fileURLWithPath: chemin)
+                verrou.poser(e, url, image: Self.estImage(url), zone: zone(e)) { [weak self] in self?.problemes[c] = $0 }
+            } else { verrou.rendre(c) }
+        }
+    }
+
+    private static func estImage(_ u: URL) -> Bool { UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) ?? false }
 
     private func afficher(_ cle: String) {
         let g = groupe(cle)
@@ -173,8 +274,7 @@ extension NSScreen {
             return
         }
         let url = URL(fileURLWithPath: chemin)
-        let image = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) ?? false
-        affiches[g[0]] = Affichage(presents, url, image: image, erreur: signaler)
+        affiches[g[0]] = Affichage(presents, url, image: Self.estImage(url), erreur: signaler)
     }
 }
 
@@ -246,8 +346,18 @@ struct Reglages: View {
                 Button("Annuler", role: .cancel) { aRetirer = nil }
             } message: { Text("Le fichier reste sur ton ordinateur.") }
 
-            Toggle(isOn: Binding(get: { demarrage }, set: regler)) {
-                Text("Ouvrir au démarrage").frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 12) {
+                Toggle(isOn: Binding(get: { demarrage }, set: regler)) {
+                    Text("Ouvrir au démarrage").frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Toggle(isOn: $murs.verrouillage) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mettre aussi mon fond sur l'écran verrouillé")
+                        Text("Une image fixe : macOS n'y accepte pas de vidéo. Ton papier peint revient quand tu quittes Vitrail.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .toggleStyle(.switch)
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -509,6 +619,8 @@ enum MiseAJour {
             }
         }
     }
+
+    func applicationWillTerminate(_ n: Notification) { murs.verrou.toutRendre() }
 
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { ouvrir(); return false }
 
