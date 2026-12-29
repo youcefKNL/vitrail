@@ -22,16 +22,10 @@ jobs:
           if ([Windows.System.UserProfile.LockScreen]::OriginalImageFile -notmatch 'icone') { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: Vitrail-Windows.exe }
-      - name: Publier
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          # Chaque version sort dès qu'elle est prête ; la première crée la page.
-          gh release create "$GITHUB_REF_NAME" --title "Vitrail ${GITHUB_REF_NAME#v}" --generate-notes || true
-          gh release upload "$GITHUB_REF_NAME" "$FICHIER" --clobber
-        env: { GH_TOKEN: "${{ github.token }}", FICHIER: Vitrail-Windows.exe }
   mac:
-    runs-on: macos-15
+    # Intel : la file des Mac Apple Silicon est souvent saturée. L'appli fabriquée marche sur les deux.
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: mac/construire.sh
@@ -75,7 +69,7 @@ jobs:
           if [ "$reste" -lt 3 ]; then
             o="$HOME/Library/Application Support/Vitrail/outils"; mkdir -p "$o"
             gh release download -R yt-dlp/yt-dlp -p yt-dlp_macos -D "$o" --clobber
-            gh release download -R quickjs-ng/quickjs -p qjs-darwin-arm64 -D "$o" --clobber
+            gh release download -R quickjs-ng/quickjs -p "qjs-darwin-$(uname -m)" -D "$o" --clobber
             touch "$o"/*; chmod +x "$o"/*
           fi
           id=io.github.youcefknl.vitrail; export LANG=fr_FR.UTF-8; pgrep -x Vitrail || { open sortie/Vitrail.app; sleep 5; }
@@ -113,11 +107,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: mac, path: "sortie/*.dmg\nsortie/*.png" }
-      - name: Publier
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          # Chaque version sort dès qu'elle est prête ; la première crée la page.
-          gh release create "$GITHUB_REF_NAME" --title "Vitrail ${GITHUB_REF_NAME#v}" --generate-notes || true
-          gh release upload "$GITHUB_REF_NAME" "$FICHIER" --clobber
-        env: { GH_TOKEN: "${{ github.token }}", FICHIER: sortie/Vitrail-Mac.dmg }
+  # Les deux fichiers sortent ensemble : la page « dernière version » ne propose jamais un lien cassé.
+  publier:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: tout }
+      - run: |
+          ls -R tout
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Vitrail ${GITHUB_REF_NAME#v}" --generate-notes tout/windows/Vitrail-Windows.exe tout/mac/Vitrail-Mac.dmg
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
