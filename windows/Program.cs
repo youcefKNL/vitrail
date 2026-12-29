@@ -122,9 +122,14 @@ namespace Vitrail
         // Sans droits administrateur : tout reste dans le compte de l'utilisateur.
         static void Installer()
         {
-            FermerInstallee();
             Directory.CreateDirectory(Dossier);
-            File.Copy(Application.ExecutablePath, Installe, true);
+            for (int essai = 1; ; essai++)
+            {
+                FermerInstallee();
+                try { File.Copy(Application.ExecutablePath, Installe, true); break; }
+                // L'antivirus garde parfois le fichier ouvert quelques secondes.
+                catch (IOException) { if (essai == 20) throw; Thread.Sleep(500); }
+            }
             bool nouvelle;
             using (var k = Registry.CurrentUser.OpenSubKey(CleDesinstaller)) nouvelle = k == null;
             using (var k = Registry.CurrentUser.CreateSubKey(CleDesinstaller))
@@ -157,9 +162,9 @@ namespace Vitrail
             Registry.CurrentUser.DeleteSubKey(CleDesinstaller, false);
             File.Delete(Raccourci);
             if (Directory.Exists(Donnees)) Directory.Delete(Donnees, true);
-            // Un programme ne peut pas s'effacer lui-même : cmd le fait deux secondes plus tard.
+            // Un programme ne peut pas s'effacer lui-même : cmd le fait trois secondes plus tard.
             Process.Start(new ProcessStartInfo("cmd.exe",
-                "/c ping -n 3 127.0.0.1 >nul & del \"" + Installe + "\" & rmdir \"" + Dossier + "\"")
+                "/c ping -n 4 127.0.0.1 >nul & del \"" + Installe + "\" & rmdir \"" + Dossier + "\"")
                 { WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetTempPath() });
         }
     }

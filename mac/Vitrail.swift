@@ -135,7 +135,7 @@ struct Reglages: View {
             maquette
                 .frame(width: 560, height: 280)
                 .padding(16)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -156,7 +156,7 @@ struct Reglages: View {
             }
             .toggleStyle(.switch)
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .padding(24)
         .fixedSize()
@@ -289,10 +289,12 @@ struct Tuile: View {
 
     @objc private func ouvrir() {
         if fenetre == nil {
-            let f = NSWindow(contentViewController: NSHostingController(rootView: Reglages(murs: murs)))
+            let vue = NSHostingController(rootView: Reglages(murs: murs))
+            let f = NSWindow(contentViewController: vue)
             f.title = "Vitrail"
             f.styleMask = [.titled, .closable, .miniaturizable]
             f.isReleasedWhenClosed = false
+            f.setContentSize(vue.view.fittingSize)   // sinon le centrage se fait sur une taille nulle
             f.center()
             fenetre = f
         }
