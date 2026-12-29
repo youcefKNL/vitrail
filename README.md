@@ -31,7 +31,7 @@
 
 ## Installer
 
-**Windows 10 et 11.** Ouvre `Vitrail-Windows.exe` : il s'installe et se lance, sans droits administrateur.
+**Windows 10 et 11.** Ouvre `Vitrail-Windows.exe` : il s'installe, se lance et pose un raccourci sur le bureau, sans droits administrateur.
 Windows peut afficher « Windows a protégé votre ordinateur », car l'appli n'a pas de signature payante. Clique sur *Informations complémentaires*, puis *Exécuter quand même*.
 
 **Mac, macOS 13 et plus, Apple Silicon et Intel.** Ouvre `Vitrail-Mac.dmg` et glisse Vitrail dans Applications.

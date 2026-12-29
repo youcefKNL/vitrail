@@ -13,9 +13,17 @@ jobs:
       - run: ./windows/construire.ps1
         shell: powershell
       - uses: actions/upload-artifact@v4
-        with: { name: windows, path: sortie/Vitrail-Windows.exe }
+        with: { name: windows, path: Vitrail-Windows.exe }
+      - name: Publier
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          # Chaque version sort dès qu'elle est prête ; la première crée la page.
+          gh release create "$GITHUB_REF_NAME" --title "Vitrail ${GITHUB_REF_NAME#v}" --generate-notes || true
+          gh release upload "$GITHUB_REF_NAME" "$FICHIER" --clobber
+        env: { GH_TOKEN: "${{ github.token }}", FICHIER: Vitrail-Windows.exe }
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - run: mac/construire.sh
@@ -33,12 +41,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: mac, path: "sortie/*.dmg\nsortie/*.png" }
-  publier:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, mac]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" Vitrail-Windows.exe Vitrail-Mac.dmg --title "Vitrail ${GITHUB_REF_NAME#v}" --generate-notes
-        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+      - name: Publier
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          # Chaque version sort dès qu'elle est prête ; la première crée la page.
+          gh release create "$GITHUB_REF_NAME" --title "Vitrail ${GITHUB_REF_NAME#v}" --generate-notes || true
+          gh release upload "$GITHUB_REF_NAME" "$FICHIER" --clobber
+        env: { GH_TOKEN: "${{ github.token }}", FICHIER: sortie/Vitrail-Mac.dmg }

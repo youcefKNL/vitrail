@@ -13,7 +13,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Vitrail")]
 [assembly: AssemblyProduct("Vitrail")]
 [assembly: AssemblyDescription("Fonds d'écran animés et widgets")]
-[assembly: AssemblyVersion("1.2.0")]
+[assembly: AssemblyVersion("1.2.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Vitrail
@@ -34,6 +34,8 @@ namespace Vitrail
         static readonly string Installe = Path.Combine(Dossier, "Vitrail.exe");
         static readonly string Raccourci = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vitrail.lnk");
+        static readonly string Bureau = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Vitrail.lnk");
         static readonly int MsgOuvrir = RegisterWindowMessage("VitrailOuvrir");
         static readonly int MsgExplorateur = RegisterWindowMessage("TaskbarCreated");
         static Reglages reglages;
@@ -138,7 +140,7 @@ namespace Vitrail
                 // L'antivirus garde parfois le fichier ouvert quelques secondes.
                 catch (IOException) { if (essai == 20) throw; Thread.Sleep(500); }
             }
-            bool nouvelle;
+            bool nouvelle, bureau;
             using (var k = Registry.CurrentUser.OpenSubKey(CleDesinstaller)) nouvelle = k == null;
             using (var k = Registry.CurrentUser.CreateSubKey(CleDesinstaller))
             {
@@ -149,16 +151,24 @@ namespace Vitrail
                 k.SetValue("UninstallString", "\"" + Installe + "\" --desinstaller");
                 k.SetValue("NoModify", 1);
                 k.SetValue("NoRepair", 1);
+                bureau = k.GetValue("RaccourciBureau") == null;   // une seule fois : supprimé, il ne revient pas aux mises à jour
+                k.SetValue("RaccourciBureau", 1);
             }
             // Mise à jour : respecte le choix déjà fait dans les réglages.
             if (nouvelle)
                 using (var k = Registry.CurrentUser.CreateSubKey(CleDemarrage))
                     k.SetValue("Vitrail", "\"" + Installe + "\" --demarrage");
+            Raccourcir(Raccourci);
+            if (bureau) Raccourcir(Bureau);
+            Process.Start(Installe);
+        }
+
+        static void Raccourcir(string fichier)
+        {
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            dynamic lien = shell.CreateShortcut(Raccourci);
+            dynamic lien = shell.CreateShortcut(fichier);
             lien.TargetPath = Installe;
             lien.Save();
-            Process.Start(Installe);
         }
 
         static void Desinstaller()
@@ -170,6 +180,7 @@ namespace Vitrail
             if (Lecteur.Installe) Lecteur.Demander("--desinstaller-capteurs");
             Registry.CurrentUser.DeleteSubKey(CleDesinstaller, false);
             File.Delete(Raccourci);
+            File.Delete(Bureau);
             if (Directory.Exists(Donnees)) Directory.Delete(Donnees, true);
             // Un programme ne peut pas s'effacer lui-même : cmd le fait trois secondes plus tard.
             Process.Start(new ProcessStartInfo("cmd.exe",

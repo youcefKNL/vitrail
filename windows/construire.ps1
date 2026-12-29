@@ -36,7 +36,7 @@ $ressources = foreach ($f in Get-Item "$sortie\VitrailCapteurs.exe", "$l\bibliot
   "/resource:$paquet\$($f.Name).gz,lecteur/$($f.Name)"
 }
 
-$exe = "$sortie\Vitrail-Windows.exe"
+$exe = Join-Path (Split-Path $PSScriptRoot) 'Vitrail-Windows.exe'
 & "$net\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ /warnaserror "/out:$exe" "/win32icon:$ico" "/win32manifest:$PSScriptRoot\app.manifest" `
   $ressources "/resource:$PSScriptRoot\Reglages.xaml,Reglages.xaml" "/lib:$net\WPF" `
   /r:System.dll /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
