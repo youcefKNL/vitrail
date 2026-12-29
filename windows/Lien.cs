@@ -109,7 +109,9 @@ namespace Vitrail
             }
             if (dernier != null && File.Exists(dernier))
             {
-                if (Mur.Videos.Contains(Path.GetExtension(dernier).ToLowerInvariant())) return dernier;
+                var type = Path.GetExtension(dernier).ToLowerInvariant();
+                if (type == ".mp4") Mp4.Assembler(dernier);
+                if (Mur.Videos.Contains(type)) return dernier;
                 throw new InvalidDataException("Ce lien mène à un fichier que Vitrail ne sait pas afficher.");
             }
             throw new InvalidDataException(Expliquer(erreurs.ToString()));

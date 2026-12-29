@@ -47,6 +47,10 @@ jobs:
           ps -o rss,%cpu,command -p $(pgrep -x Vitrail)
           test -z "$(lsof -nP -i -a -p $(pgrep -x Vitrail))"
           pkill -x Vitrail
+          # MP4 en morceaux, comme ceux de YouTube
+          defaults write $id fonds -dict "$cle" "$PWD/essais/morceaux.mp4"
+          open sortie/Vitrail.app --args --demarrage; sleep 6; screencapture -x sortie/morceaux.png; pkill -x Vitrail
+          defaults write $id fonds -dict "$cle" "$PWD/sortie/essai.mov"
       - name: Essai réel du fond étendu, avec un second écran simulé
         run: |
           clang -fobjc-arc -framework Cocoa mac/essai-ecran.m -o sortie/ecran; sortie/ecran & sleep 5
