@@ -359,12 +359,12 @@ namespace Vitrail
             List<Mesure> jauges, barres;
             Mesurees(out jauges, out barres);
             if (jauges.Count + barres.Count == 0) { Texte(g, "Aucune mesure choisie", 320, 26, 18, Voile(.7), 0); return; }
-            float x = 320 - (jauges.Count * 190 + (jauges.Count - 1) * 6) / 2f;
+            float part = (604 + 22f) / Math.Max(1, jauges.Count), x = 18 + (part - 22) / 2;   // parts égales, alignées sur les colonnes de barres
             foreach (var m in jauges)
             {
                 var v = Widgets.Mesures[m.Id];
                 var c = Etat(m, v[0], v[1]);
-                float cx = x + 95, cy = 18 + 95;
+                float cx = x, cy = 18 + 95;
                 using (var p = new Pen(Voile(.22), 2))
                     for (int i = 0; i < 11; i++)
                     {
@@ -378,7 +378,7 @@ namespace Vitrail
                 float l = Texte(g, Math.Round(v[0]).ToString(), cx, cy - 34, 46, c == Vert || c == Or ? Color.White : c, 0, true);
                 Texte(g, m.Unite, cx + l / 2 + 2, cy - 30, 20, Voile(.6));
                 Texte(g, m.Nom.ToUpper(), cx, cy + 51, 13, Voile(.75), 0, false, "Segoe UI", 2);
-                x += 196;
+                x += part;
             }
             float y = 18;
             if (jauges.Count > 0)

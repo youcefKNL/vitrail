@@ -20,7 +20,7 @@ namespace Vitrail
         {
             new Mesure { Id = "gpuTemp", Nom = "GPU", Unite = "°", Jauge = true, Max = 100, Chaud = 75, Critique = 85 },
             new Mesure { Id = "cpuTemp", Nom = "CPU", Unite = "°", Jauge = true, Max = 100, Chaud = 80, Critique = 90, Lecteur = true },
-            new Mesure { Id = "gpuHot", Nom = "Point chaud", Unite = "°", Jauge = true, Max = 110, Chaud = 85, Critique = 95, Lecteur = true },
+            new Mesure { Id = "gpuHot", Nom = "GPU max", Unite = "°", Jauge = true, Max = 110, Chaud = 85, Critique = 95, Lecteur = true },
             new Mesure { Id = "gpuUse", Nom = "GPU charge", Unite = "%", Max = 100 },
             new Mesure { Id = "cpuUse", Nom = "CPU charge", Unite = "%", Max = 100 },
             new Mesure { Id = "vram", Nom = "VRAM", Unite = "Go", Max = 16, Chaud = .90, Critique = .97 },
