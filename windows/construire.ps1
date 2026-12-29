@@ -67,4 +67,8 @@ foreach ($c in @($json, '1.10.0.0'), @($json, '2.0.0.0'), @($json.Replace('youce
 $rec = { param($x, $y, $l, $h) New-Object Drawing.Rectangle $x, $y, $l, $h }
 $part = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Vitrail.Reglages')::Part((New-Object Drawing.Size 3840, 1080), (& $rec 0 0 1920 1080), (& $rec -1920 0 3840 1080))
 if ("$($part.X) $($part.Y) $($part.Width) $($part.Height)" -ne '0.5 0 0.5 1') { throw "Partage faux : $part" }
+# Lien collé : seulement des adresses web, sans rien qui puisse s'échapper de la ligne de commande
+$lien = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Vitrail.Lien')
+if ($lien::Nettoyer(' youtube.com/watch?v=a" --exec "calc') -match '["\s]') { throw 'Lien mal protégé' }
+foreach ($c in 'file:///C:/x.mp4', 'bonjour', '', '--exec calc') { if ($lien::Nettoyer($c)) { throw "Lien accepté à tort : $c" } }
 "OK  $exe  $([Math]::Round((Get-Item $exe).Length / 1KB)) Ko"

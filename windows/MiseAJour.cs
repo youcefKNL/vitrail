@@ -1,4 +1,4 @@
-// Installe seul les nouvelles versions publiées sur GitHub. C'est le seul accès à internet de Vitrail : aucune donnée n'est envoyée.
+// Installe seul les nouvelles versions publiées sur GitHub. Aucune donnée n'est envoyée.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -51,19 +51,40 @@ namespace Vitrail
         static bool Telecharger()
         {
             File.Delete(Fichier);   // celui de la mise à jour précédente
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            using (var c = new WebClient { Encoding = System.Text.Encoding.UTF8 })
+            using (var c = Client())
             {
-                c.Headers[HttpRequestHeader.UserAgent] = "Vitrail";
                 var trouvee = Lire(c.DownloadString("https://api.github.com/repos/" + Depot + "/releases/latest"), Assembly.GetExecutingAssembly().GetName().Version);
                 if (trouvee == null) return false;
                 c.DownloadFile(trouvee[0], Fichier);
-                using (var f = File.OpenRead(Fichier))
-                using (var h = SHA256.Create())
-                    if (string.Equals(BitConverter.ToString(h.ComputeHash(f)).Replace("-", ""), trouvee[1], StringComparison.OrdinalIgnoreCase)) return true;
+                if (Conforme(Fichier, trouvee[1])) return true;
             }
             File.Delete(Fichier);
             throw new InvalidDataException("Fichier incomplet ou modifié");
+        }
+
+        public static WebClient Client()
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            return new Navigateur { Encoding = System.Text.Encoding.UTF8 };
+        }
+
+        // WebClient oublie son nom après chaque requête, et GitHub refuse les anonymes.
+        sealed class Navigateur : WebClient
+        {
+            protected override WebRequest GetWebRequest(Uri u)
+            {
+                var r = base.GetWebRequest(u);
+                var h = r as HttpWebRequest;
+                if (h != null) h.UserAgent = "Vitrail";
+                return r;
+            }
+        }
+
+        public static bool Conforme(string fichier, string empreinte)
+        {
+            using (var f = File.OpenRead(fichier))
+            using (var h = SHA256.Create())
+                return string.Equals(BitConverter.ToString(h.ComputeHash(f)).Replace("-", ""), empreinte, StringComparison.OrdinalIgnoreCase);
         }
 
         // Lien et empreinte SHA-256 de la nouvelle version, ou null si Vitrail est à jour.
@@ -72,10 +93,17 @@ namespace Vitrail
             var r = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
             Version v;
             if (!Version.TryParse(((string)r["tag_name"]).TrimStart('v') + ".0", out v) || v <= actuelle) return null;
+            return Trouver(json, Depot, Nom);
+        }
+
+        // Lien et empreinte d'un fichier de la dernière version publiée par un dépôt.
+        public static string[] Trouver(string json, string depot, string nom)
+        {
+            var r = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(json);
             foreach (Dictionary<string, object> a in (IEnumerable)r["assets"])
             {
                 string lien = a["browser_download_url"] as string, empreinte = a.ContainsKey("digest") ? a["digest"] as string : null;
-                if (a["name"] as string == Nom && lien != null && lien.StartsWith("https://github.com/" + Depot + "/releases/download/", StringComparison.OrdinalIgnoreCase)
+                if (a["name"] as string == nom && lien != null && lien.StartsWith("https://github.com/" + depot + "/releases/download/", StringComparison.OrdinalIgnoreCase)
                     && empreinte != null && empreinte.StartsWith("sha256:"))
                     return new[] { lien, empreinte.Substring(7) };
             }

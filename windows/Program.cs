@@ -13,7 +13,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Vitrail")]
 [assembly: AssemblyProduct("Vitrail")]
 [assembly: AssemblyDescription("Fonds d'écran animés et widgets")]
-[assembly: AssemblyVersion("1.5.0")]
+[assembly: AssemblyVersion("1.6.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Vitrail
@@ -29,7 +29,7 @@ namespace Vitrail
         public static readonly bool Essai = Environment.GetCommandLineArgs().Contains("--essai");
         public static readonly string Donnees = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Essai ? "Vitrail-essai" : "Vitrail");
-        static readonly string Dossier = Path.Combine(
+        public static readonly string Dossier = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Vitrail");
         static readonly string Installe = Path.Combine(Dossier, "Vitrail.exe");
         static readonly string Raccourci = Path.Combine(
@@ -93,8 +93,9 @@ namespace Vitrail
                     SystemEvents.DisplaySettingsChanged += delegate { Murs.ToutAfficher(); };
                     if (!args.Contains("--demarrage")) Ouvrir();
                     Relance.Surveiller();
-                    if (!Essai) MiseAJour.Demarrer(() => reglages != null || Widgets.AdhanEnCours || Widgets.EnPlacement != null);
+                    if (!Essai) MiseAJour.Demarrer(() => reglages != null || Lien.Occupe || Widgets.AdhanEnCours || Widgets.EnPlacement != null);
                     Application.Run();
+                    Lien.Annuler();
                     Murs.ToutRetirer();
                 }
                 GC.KeepAlive(ecoute);
@@ -198,6 +199,8 @@ namespace Vitrail
             File.Delete(Raccourci);
             File.Delete(Bureau);
             Relance.Desinstaller();
+            var outils = Path.Combine(Dossier, "outils");
+            if (Directory.Exists(outils)) Directory.Delete(outils, true);
             if (Directory.Exists(Donnees)) Directory.Delete(Donnees, true);
             // Un programme ne peut pas s'effacer lui-même : cmd le fait trois secondes plus tard.
             Process.Start(new ProcessStartInfo("cmd.exe",

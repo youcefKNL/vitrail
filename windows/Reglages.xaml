@@ -155,9 +155,19 @@
 
     <Border Background="{DynamicResource Carte}" CornerRadius="16" Height="312">
       <Grid>
-        <ScrollViewer x:Name="PageFonds" VerticalScrollBarVisibility="Auto" Padding="12" Focusable="False">
-          <WrapPanel x:Name="Bibliotheque"/>
-        </ScrollViewer>
+        <DockPanel x:Name="PageFonds">
+          <StackPanel DockPanel.Dock="Bottom" Margin="16,8,16,12">
+            <DockPanel>
+              <TextBlock Text="Coller un lien vidéo" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <Button x:Name="AjouterLien" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Content="Ajouter" Margin="8,0,0,0"/>
+              <TextBox x:Name="Lien" Style="{StaticResource Champ}" Height="34" AutomationProperties.Name="Lien de la vidéo à ajouter"/>
+            </DockPanel>
+            <TextBlock x:Name="EtatLien" Style="{StaticResource Legende}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12" Focusable="False">
+            <WrapPanel x:Name="Bibliotheque"/>
+          </ScrollViewer>
+        </DockPanel>
 
         <ScrollViewer x:Name="PageWidgets" VerticalScrollBarVisibility="Auto" Padding="16,14" Visibility="Collapsed" Focusable="False">
           <StackPanel>

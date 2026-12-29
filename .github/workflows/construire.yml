@@ -1,7 +1,7 @@
 name: construire
 on:
   push:
-    branches: [main, essai-etendre-mac]
+    branches: [main, lien-video]
     tags: ['v*']
 permissions:
   contents: write
@@ -53,7 +53,7 @@ jobs:
           id=io.github.youcefknl.vitrail; defaults delete $id etendus || true
           open sortie/Vitrail.app; sleep 5; screencapture -x sortie/avant-clic.png
           export LANG=fr_FR.UTF-8
-          bouton() { osascript mac/essai-clic.applescript "$1"; sleep 2; }
+          bouton() { osascript mac/essai-clic.applescript "$@"; sleep 2; }
           compte() { defaults read $id $1 | grep -c "$2" || true; }
           bouton "le fond sur Essai"; bouton "le fond sur Apple Virtual"
           echo "étendus $(compte etendus -), fonds $(compte fonds essai.mov)"
@@ -61,6 +61,10 @@ jobs:
           screencapture -x sortie/deux-1.png sortie/deux-2.png
           bouton "le fond sur Essai"; echo "après retrait : étendus $(compte etendus -), fonds $(compte fonds essai.mov)"
           test "$(compte etendus -)" = 1; test "$(compte fonds essai.mov)" = 2
+          # Lien vidéo : GitHub est souvent refusé par YouTube, donc une bande-annonce libre de Blender.
+          bouton "Lien de la vidéo" "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4"
+          for i in $(seq 40); do ls ~/Movies/Vitrail/*.mp4 2>/dev/null && break; sleep 1; done; sleep 2
+          screencapture -x sortie/lien.png; defaults read $id bibliotheque | grep sintel
           # Écran verrouillé : le papier peint devient notre image, puis l'ancien revient quand on quitte.
           papier() { swift -e 'import AppKit; print(NSWorkspace.shared.desktopImageURL(for: NSScreen.screens[0])!.path)'; }
           avant=$(papier); bouton "mon fond sur l'écran verrouillé"; sleep 3; pendant=$(papier); cp "$pendant" sortie/verrou.png

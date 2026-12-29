@@ -94,11 +94,19 @@ namespace Vitrail
             DireVerrouillage();
             Verrouillage.Change += DireVerrouillage;
 
+            var lien = Trouver<TextBox>("Lien");
+            Action ajouterLien = () => { if (Lien.Occupe) Lien.Annuler(); else Lien.Telecharger(lien.Text); };
+            Trouver<Button>("AjouterLien").Click += delegate { ajouterLien(); };
+            lien.KeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Enter && !Lien.Occupe) ajouterLien(); };
+            Lien.Change += DireLien;
+            DireLien(null);
+
             Murs.Change += Dessiner;
             Widgets.Change += RemplirWidgets;
             Fenetre.Closed += delegate
             {
                 Verrouillage.Change -= DireVerrouillage;
+                Lien.Change -= DireLien;
                 Murs.Change -= Dessiner;
                 Widgets.Change -= RemplirWidgets;
                 if (Widgets.EnPlacement != null) Widgets.Placer(null);
@@ -111,6 +119,13 @@ namespace Vitrail
         {
             Trouver<TextBlock>("EtatVerrouillage").Text = Verrouillage.Probleme
                 ?? "Une image fixe du fond de l'écran principal : Windows n'y accepte pas de vidéo. Si tu utilisais « Windows à la une », tu devras le remettre toi-même dans les Paramètres.";
+        }
+
+        void DireLien(string video)
+        {
+            if (video != null) { Trouver<TextBox>("Lien").Clear(); Lister(); }
+            Trouver<TextBlock>("EtatLien").Text = Lien.Message ?? "YouTube et la plupart des sites. Seulement pour des vidéos que tu as le droit de télécharger.";
+            Trouver<Button>("AjouterLien").Content = Lien.Occupe ? "Annuler" : "Ajouter";
         }
 
         T Trouver<T>(string n) { return (T)Fenetre.FindName(n); }

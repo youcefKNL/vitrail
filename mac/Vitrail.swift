@@ -1,4 +1,4 @@
-// Vitrail pour macOS 13 et plus. Un seul fichier, aucune dépendance. Seul accès réseau : la recherche de mises à jour.
+// Vitrail pour macOS 13 et plus. Un seul fichier, aucune dépendance. Accès réseau : les mises à jour, et les liens que l'utilisateur colle.
 import AVFoundation
 import CryptoKit
 import QuickLookThumbnailing
@@ -282,6 +282,8 @@ extension NSScreen {
 
 struct Reglages: View {
     @ObservedObject var murs: Murs
+    @ObservedObject var lien: Lien
+    @State private var adresse = ""
     @State private var choisi = NSScreen.screens.first?.cle ?? ""
     @State private var aRetirer: String?
     @State private var demarrage = SMAppService.mainApp.status == .enabled
@@ -338,7 +340,19 @@ struct Reglages: View {
                 }
                 .padding(14)
             }
-            .frame(width: 592, height: 200)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text("Coller un lien vidéo").fixedSize()
+                        TextField("https://…", text: $adresse).textFieldStyle(.roundedBorder).onSubmit(ajouterLien)
+                            .accessibilityLabel("Lien de la vidéo à ajouter")
+                        Button(lien.occupe ? "Annuler" : "Ajouter") { if lien.occupe { lien.annuler() } else { ajouterLien() } }
+                    }
+                    Text(lien.message).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+            }
+            .frame(width: 592, height: 270)
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .dropDestination(for: URL.self) { urls, _ in murs.ajouter(urls.filter(\.isFileURL)); return true }
             .alert("Retirer ce fond de la bibliothèque ?", isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } })) {
@@ -389,6 +403,10 @@ struct Reglages: View {
                           y: (tout.midY - e.frame.midY) * k + g.size.height / 2)
             }
         }
+    }
+
+    private func ajouterLien() {
+        lien.telecharger(adresse) { murs.ajouter([$0]); adresse = "" }
     }
 
     private func ouvrir() {
@@ -498,10 +516,20 @@ enum MiseAJour {
     /// Lien et empreinte SHA-256 de la nouvelle version, ou nil si Vitrail est à jour.
     static func lire(_ json: Data, _ actuelle: String) throws -> (URL, String)? {
         let p = try JSONDecoder().decode(Publication.self, from: json)
-        guard p.tag_name.dropFirst().compare(actuelle, options: .numeric) == .orderedDescending,
-              let f = p.assets.first(where: { $0.name == "Vitrail-Mac.dmg" }), let d = f.digest, d.hasPrefix("sha256:"),
+        guard p.tag_name.dropFirst().compare(actuelle, options: .numeric) == .orderedDescending else { return nil }
+        return try trouver(json, depot, "Vitrail-Mac.dmg")
+    }
+
+    /// Lien et empreinte d'un fichier de la dernière version publiée par un dépôt.
+    static func trouver(_ json: Data, _ depot: String, _ nom: String) throws -> (URL, String)? {
+        let p = try JSONDecoder().decode(Publication.self, from: json)
+        guard let f = p.assets.first(where: { $0.name == nom }), let d = f.digest, d.hasPrefix("sha256:"),
               f.browser_download_url.absoluteString.hasPrefix("https://github.com/\(depot)/releases/download/") else { return nil }
         return (f.browser_download_url, String(d.dropFirst(7)))
+    }
+
+    static func conforme(_ fichier: URL, _ empreinte: String) throws -> Bool {
+        SHA256.hash(data: try Data(contentsOf: fichier)).map { String(format: "%02x", $0) }.joined() == empreinte.lowercased()
     }
 
     /// Remplace l'appli sur le disque. Vrai si une nouvelle version attend d'être relancée.
@@ -520,8 +548,7 @@ enum MiseAJour {
         let neuve = dossier.appendingPathComponent("Vitrail.app")
         let (recu, _) = try await reseau.download(from: lien)
         try fm.moveItem(at: recu, to: dmg)
-        let somme = SHA256.hash(data: try Data(contentsOf: dmg)).map { String(format: "%02x", $0) }.joined()
-        guard somme == empreinte.lowercased() else { throw CocoaError(.fileReadCorruptFile) }
+        guard try conforme(dmg, empreinte) else { throw CocoaError(.fileReadCorruptFile) }
         try lancer("/usr/bin/hdiutil", "attach", dmg.path, "-nobrowse", "-readonly", "-mountpoint", volume.path)
         defer { try? lancer("/usr/bin/hdiutil", "detach", volume.path, "-force") }
         try lancer("/usr/bin/ditto", volume.appendingPathComponent("Vitrail.app").path, neuve.path)
@@ -551,10 +578,136 @@ enum MiseAJour {
     }
 }
 
+// MARK: - Lien vidéo
+
+struct Echec: LocalizedError { let errorDescription: String? }
+
+/// « Coller un lien » : télécharge la vidéo avec yt-dlp, un outil libre récupéré au premier lien sur sa page GitHub officielle.
+@MainActor final class Lien: ObservableObject {
+    @Published private(set) var occupe = false
+    @Published private(set) var message = "YouTube et la plupart des sites. Seulement pour des vidéos que tu as le droit de télécharger."
+    private var enCours: Process?
+    private var annule = false
+    private static let outils = URL.applicationSupportDirectory.appendingPathComponent("Vitrail/outils", isDirectory: true)
+    private static let videos = URL.moviesDirectory.appendingPathComponent("Vitrail", isDirectory: true)
+
+    /// Adresse web complète, ou nil. « youtube.com/… » sans https est accepté.
+    nonisolated static func nettoyer(_ texte: String) -> String? {
+        var t = texte.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.contains("://") { t = "https://" + t }
+        guard let u = URL(string: t), u.scheme == "https" || u.scheme == "http", u.host?.contains(".") == true else { return nil }
+        return u.absoluteString
+    }
+
+    func telecharger(_ texte: String, fini: @escaping @MainActor (URL) -> Void) {
+        guard !occupe else { return }
+        guard let adresse = Self.nettoyer(texte) else {
+            message = "Ce n'est pas une adresse web. Copie le lien de la vidéo dans ton navigateur."
+            return
+        }
+        occupe = true
+        annule = false
+        message = "Recherche de la vidéo…"
+        Task {
+            do {
+                let v = try await chercher(adresse)
+                fini(v)
+                message = "Ajoutée à la bibliothèque : \(v.lastPathComponent)"
+            } catch {
+                message = annule ? "Téléchargement annulé."
+                    : error is URLError ? "Pas de connexion, ou GitHub ne répond pas. Réessaie plus tard." : error.localizedDescription
+            }
+            occupe = false
+        }
+    }
+
+    func annuler() {
+        guard occupe else { return }
+        annule = true
+        enCours?.terminate()
+    }
+
+    private func chercher(_ adresse: String) async throws -> URL {
+        let fm = FileManager.default
+        for d in [Self.outils, Self.videos] { try fm.createDirectory(at: d, withIntermediateDirectories: true) }
+        #if arch(arm64)
+        let moteur = "qjs-darwin-arm64"
+        #else
+        let moteur = "qjs-darwin-x86_64"
+        #endif
+        let ytdlp = try await outil("yt-dlp/yt-dlp", "yt-dlp_macos"), js = try await outil("quickjs-ng/quickjs", moteur)
+        if annule { throw CancellationError() }
+        message = "Recherche de la vidéo…"
+
+        let p = Process(), sortie = Pipe(), erreurs = Pipe()
+        p.executableURL = ytdlp
+        // H.264 d'abord : tous les Mac le lisent. Pas de piste son, un fond est muet.
+        p.arguments = ["--ignore-config", "--no-playlist", "--encoding", "utf-8", "--newline", "--no-mtime", "--max-filesize", "2G",
+                       "--match-filter", "!is_live", "--js-runtimes", "quickjs:" + js.path,
+                       "-f", "bv*[vcodec^=avc1][ext=mp4]/b[ext=mp4]/bv*[ext=mp4]/b", "-P", Self.videos.path,
+                       "-o", "%(title).80B [%(id).40B].%(ext)s", "--no-simulate", "--progress", "--print", "after_move:filepath", "--", adresse]
+        p.standardOutput = sortie
+        p.standardError = erreurs
+        try p.run()
+        enCours = p
+        defer { enCours = nil }
+        let plaintes = Task.detached { String(decoding: erreurs.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }
+        var dernier: String?
+        for try await l in sortie.fileHandleForReading.bytes.lines {
+            if l.hasPrefix("[download]"), let n = l.dropFirst(10).split(separator: "%").first.flatMap({ Double($0.trimmingCharacters(in: .whitespaces)) }) {
+                let m = "Téléchargement : \(Int(n)) %"
+                if m != message { message = m }
+            } else if !l.hasPrefix("[") && !l.isEmpty { dernier = l }
+        }
+        let texte = await plaintes.value
+        if annule {
+            for f in (try? fm.contentsOfDirectory(at: Self.videos, includingPropertiesForKeys: nil)) ?? [] where ["part", "ytdl"].contains(f.pathExtension) {
+                try? fm.removeItem(at: f)
+            }
+            throw CancellationError()
+        }
+        guard let dernier, fm.fileExists(atPath: dernier) else { throw Echec(errorDescription: Self.expliquer(texte)) }
+        let v = URL(fileURLWithPath: dernier)
+        guard try await AVURLAsset(url: v).load(.isPlayable) else { throw Echec(errorDescription: "Cette vidéo est dans un format que macOS ne sait pas lire.") }
+        return v
+    }
+
+    nonisolated static func expliquer(_ erreurs: String) -> String {
+        guard let e = erreurs.split(separator: "\n").last(where: { $0.hasPrefix("ERROR:") }) else { return "Vidéo en direct ou de plus de 2 Go : Vitrail ne la télécharge pas." }
+        if e.contains("Unsupported URL") { return "Aucune vidéo trouvée à cette adresse." }
+        if e.range(of: "sign in|log ?in|private|cookies|members", options: [.regularExpression, .caseInsensitive]) != nil {
+            return "Ce site demande un compte pour cette vidéo : Vitrail ne peut pas la récupérer."
+        }
+        return "Téléchargement impossible : " + e.dropFirst(6).trimmingCharacters(in: .whitespaces).prefix(160)
+    }
+
+    /// Les sites changent souvent : l'outil est comparé à la dernière version tous les trois jours.
+    private func outil(_ depot: String, _ nom: String) async throws -> URL {
+        let fm = FileManager.default, f = Self.outils.appendingPathComponent(nom)
+        let la = fm.fileExists(atPath: f.path)
+        if la, let d = try? fm.attributesOfItem(atPath: f.path)[.modificationDate] as? Date, d.timeIntervalSinceNow > -3 * 86400 { return f }
+        do {
+            let reseau = URLSession(configuration: .ephemeral)
+            let (json, _) = try await reseau.data(from: URL(string: "https://api.github.com/repos/\(depot)/releases/latest")!)
+            guard let (lien, empreinte) = try MiseAJour.trouver(json, depot, nom) else { throw Echec(errorDescription: "L'outil de téléchargement est introuvable sur GitHub. Réessaie plus tard.") }
+            if try !la || !MiseAJour.conforme(f, empreinte) {
+                message = "Préparation de l'outil de téléchargement…"
+                let (recu, _) = try await reseau.download(from: lien)
+                guard try MiseAJour.conforme(recu, empreinte) else { throw Echec(errorDescription: "L'outil de téléchargement est arrivé abîmé. Réessaie.") }
+                try? fm.removeItem(at: f)
+                try fm.moveItem(at: recu, to: f)
+            }
+            try fm.setAttributes([.posixPermissions: 0o755, .modificationDate: Date()], ofItemAtPath: f.path)
+        } catch { if !fm.fileExists(atPath: f.path) { throw error is DecodingError ? Echec(errorDescription: "GitHub est occupé. Réessaie dans une heure.") : error } }   // l'outil déjà là suffit souvent
+        return f
+    }
+}
+
 // MARK: - Application
 
 @main @MainActor final class Vitrail: NSObject, NSApplicationDelegate {
     private let murs = Murs()
+    private let lien = Lien()
     private var icone: NSStatusItem?
     private var fenetre: NSWindow?
 
@@ -607,7 +760,7 @@ enum MiseAJour {
                 try? await Task.sleep(nanoseconds: UInt64(attente * 1e9))
                 do {
                     if try await MiseAJour.installer() {
-                        while fenetre?.isVisible == true { try? await Task.sleep(nanoseconds: 60_000_000_000) }
+                        while fenetre?.isVisible == true || lien.occupe { try? await Task.sleep(nanoseconds: 60_000_000_000) }
                         MiseAJour.relancer()
                         return
                     }
@@ -620,13 +773,13 @@ enum MiseAJour {
         }
     }
 
-    func applicationWillTerminate(_ n: Notification) { murs.verrou.toutRendre() }
+    func applicationWillTerminate(_ n: Notification) { lien.annuler(); murs.verrou.toutRendre() }
 
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { ouvrir(); return false }
 
     @objc private func ouvrir() {
         if fenetre == nil {
-            let vue = NSHostingController(rootView: Reglages(murs: murs))
+            let vue = NSHostingController(rootView: Reglages(murs: murs, lien: lien))
             let f = NSWindow(contentViewController: vue)
             f.title = "Vitrail"
             f.styleMask = [.titled, .closable, .miniaturizable]
@@ -650,6 +803,8 @@ enum MiseAJour {
         func lu(_ j: String, _ v: String) -> String? { try! MiseAJour.lire(Data(j.utf8), v)?.1 }
         precondition(lu(json, "1.9.0") == "ab" && lu(json, "1.10.0") == nil && lu(json, "2.0.0") == nil)
         precondition(lu(json.replacingOccurrences(of: "youcefKNL", with: "autre"), "1.9.0") == nil)
+        precondition(Lien.nettoyer(" youtube.com/watch?v=a ") == "https://youtube.com/watch?v=a")
+        for c in ["file:///x.mp4", "bonjour", "", "--exec calc"] { precondition(Lien.nettoyer(c) == nil) }
         print("OK")
     }
 }
