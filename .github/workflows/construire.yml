@@ -1,7 +1,7 @@
 name: construire
 on:
   push:
-    branches: [main]
+    branches: [main, essai-etendre-mac]
     tags: ['v*']
 permissions:
   contents: write
@@ -39,6 +39,34 @@ jobs:
           ps -o rss,%cpu,command -p $(pgrep -x Vitrail)
           test -z "$(lsof -nP -i -a -p $(pgrep -x Vitrail))"
           pkill -x Vitrail
+      - name: Essai réel du fond étendu, avec un second écran simulé
+        run: |
+          clang -fobjc-arc -framework Cocoa mac/essai-ecran.m -o sortie/ecran; sortie/ecran & sleep 5
+          id=io.github.youcefknl.vitrail; defaults delete $id etendus || true
+          open sortie/Vitrail.app; sleep 5
+          bouton() { osascript -e "on clic(e)
+            tell application \"System Events\"
+              repeat with x in (entire contents of e)
+                try
+                  if description of x is \"Étendre le fond sur $1\" or name of x is \"Étendre le fond sur $1\" then
+                    click x
+                    return \"clic $1\"
+                  end if
+                end try
+              end repeat
+            end tell
+            error \"bouton $1 introuvable\"
+          end clic
+          tell application \"System Events\" to set f to window 1 of process \"Vitrail\"
+          clic(f)"; sleep 2; }
+          compte() { defaults read $id $1 | grep -c "$2" || true; }
+          bouton "Essai"; bouton "Apple Virtual"
+          echo "étendus $(compte etendus -), fonds $(compte fonds essai.mov)"
+          test "$(compte etendus -)" = 2; test "$(compte fonds essai.mov)" = 2
+          screencapture -x sortie/deux-1.png sortie/deux-2.png
+          bouton "Essai"; echo "après retrait : étendus $(compte etendus -), fonds $(compte fonds essai.mov)"
+          test "$(compte etendus -)" = 1; test "$(compte fonds essai.mov)" = 2
+          kill %1; sleep 3; pgrep -x Vitrail; pkill -x Vitrail
       - name: Essai réel de la mise à jour, depuis une fausse version 0.0.1
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
