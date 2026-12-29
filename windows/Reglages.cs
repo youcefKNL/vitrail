@@ -84,6 +84,8 @@ namespace Vitrail
             Trouver<RadioButton>("OngletFonds").Checked += onglet;
             Fenetre.AllowDrop = true;
             Fenetre.Drop += (o, e) => { Ajouter(e.Data.GetData(DataFormats.FileDrop) as string[]); };
+            Trouver<Button>("QuestionNon").Click += delegate { Repondre(false); };
+            Trouver<Button>("QuestionOui").Click += delegate { Repondre(true); };
             BrancherWidgets();
             var demarrage = Trouver<CheckBox>("Demarrage");
             demarrage.IsChecked = Program.AuDemarrage;
@@ -273,12 +275,9 @@ namespace Vitrail
                         Child = new TextBlock { Text = "Vidéo", FontSize = 11, Foreground = Brushes.White } });
                 AutomationProperties.SetName(b, Path.GetFileName(f) + (video ? ", vidéo" : ", image") + (ici ? ", fond actuel" : ""));
                 b.Click += delegate { Murs.Choisir(choisi, f); };
-                Action oter = () =>
-                {
-                    if (MessageBox.Show(Fenetre, "Retirer « " + Path.GetFileName(f) + " » de la bibliothèque ?\nLe fichier reste sur ton ordinateur.", "Vitrail",
-                        MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
-                    Config.Active.Bibliotheque.Remove(f); Config.Ecrire(); Lister();
-                };
+                Action oter = () => Demander("Retirer ce fond de la bibliothèque ?",
+                    "« " + Path.GetFileNameWithoutExtension(f) + " »\nLe fichier reste sur ton ordinateur.", "Retirer",
+                    () => { Config.Active.Bibliotheque.Remove(f); Config.Ecrire(); Lister(); });
                 var croix = new Button { Style = (Style)Fenetre.FindResource("Croix"), IsTabStop = false };   // au clavier : touche Suppr
                 AutomationProperties.SetName(croix, "Retirer " + Path.GetFileName(f));
                 croix.Click += (o, e) => { e.Handled = true; oter(); };
@@ -289,6 +288,30 @@ namespace Vitrail
                 if (f == focus) b.Focus();
             }
         }
+
+        // Confirmation dans la fenêtre. Échap et « Annuler », choisi d'avance, ne font rien.
+        void Demander(string titre, string texte, string action, Action faire)
+        {
+            Trouver<TextBlock>("QuestionTitre").Text = titre;
+            Trouver<TextBlock>("QuestionTexte").Text = texte;
+            Trouver<Button>("QuestionOui").Content = action;
+            accepter = faire;
+            avantQuestion = System.Windows.Input.Keyboard.FocusedElement;
+            Trouver<UIElement>("Question").Visibility = Visibility.Visible;
+            Trouver<Button>("QuestionNon").Focus();
+        }
+
+        void Repondre(bool oui)
+        {
+            var faire = accepter;
+            Trouver<UIElement>("Question").Visibility = Visibility.Collapsed;
+            if (avantQuestion != null) avantQuestion.Focus();
+            accepter = null;
+            if (oui && faire != null) faire();
+        }
+
+        Action accepter;
+        IInputElement avantQuestion;
 
         // ---------- Widgets ----------
 
