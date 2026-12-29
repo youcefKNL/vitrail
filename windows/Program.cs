@@ -74,6 +74,7 @@ namespace Vitrail
             {
                 if (!premier) { PostMessage((IntPtr)0xFFFF, MsgOuvrir, IntPtr.Zero, IntPtr.Zero); return 0; }
                 Application.EnableVisualStyles();
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);   // pas de boîte d'erreur : Windows relance Vitrail
                 var ecoute = new Ecoute();
                 var adhan = new MenuItem("Arrêter l'adhan", delegate { Widgets.ArreterAdhan(); }) { Visible = false };
                 Widgets.Change += delegate { adhan.Visible = Widgets.AdhanEnCours; };
@@ -90,11 +91,17 @@ namespace Vitrail
                     Murs.ToutAfficher();
                     SystemEvents.DisplaySettingsChanged += delegate { Murs.ToutAfficher(); };
                     if (!args.Contains("--demarrage")) Ouvrir();
+                    Relance.Surveiller();
                     if (!Essai) MiseAJour.Demarrer(() => reglages != null || Widgets.AdhanEnCours || Widgets.EnPlacement != null);
                     Application.Run();
                     Murs.ToutRetirer();
                 }
                 GC.KeepAlive(ecoute);
+            }
+            if (Relance.Demandee)
+            {
+                Thread.Sleep(10000);   // le temps que le nouveau pilote soit en place
+                Process.Start(Application.ExecutablePath, "--demarrage" + (Essai ? " --essai" : ""));
             }
             return 0;
         }
@@ -164,6 +171,7 @@ namespace Vitrail
                     k.SetValue("Vitrail", "\"" + Installe + "\" --demarrage");
             Raccourcir(Raccourci);
             if (bureau) Raccourcir(Bureau);
+            Relance.Installer(Installe);
             Process.Start(Installe, maj ? "--demarrage" : "");   // une mise à jour n'ouvre pas la fenêtre
         }
 
@@ -185,6 +193,7 @@ namespace Vitrail
             Registry.CurrentUser.DeleteSubKey(CleDesinstaller, false);
             File.Delete(Raccourci);
             File.Delete(Bureau);
+            Relance.Desinstaller();
             if (Directory.Exists(Donnees)) Directory.Delete(Donnees, true);
             // Un programme ne peut pas s'effacer lui-même : cmd le fait trois secondes plus tard.
             Process.Start(new ProcessStartInfo("cmd.exe",

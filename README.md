@@ -19,6 +19,7 @@
 - **Il se fait oublier.** Un jeu ou une fenêtre en plein écran ? La vidéo se met en pause. Et Vitrail revient tout seul avec l'ordinateur.
 - **Rien ne sort de chez toi.** Ni compte, ni statistiques. Vitrail ne se connecte que pour demander à GitHub s'il existe une nouvelle version.
 - **Toujours à jour.** Les nouvelles versions s'installent toutes seules, sans rien te demander ni t'interrompre.
+- **Il revient toujours.** Un plantage ou un nouveau pilote graphique ? Vitrail se relance tout seul (Windows).
 - **Ton écran de contrôle, enfin utile** *(Windows)*. Températures, charges, mémoire, horaires de prière : tu choisis quoi afficher et tu le poses à la souris, au pixel près.
 - **Le curseur ne s'y perd plus** *(Windows)*. Interdis-lui un écran d'un seul interrupteur.
 
