@@ -1,21 +1,40 @@
 <p align="center"><img src="icone.png" width="112" alt=""></p>
 <h1 align="center">Vitrail</h1>
-<p align="center">Une vidéo ou une image en fond d'écran, écran par écran.<br>Windows et Mac. Sans pub, sans compte, sans télémétrie.</p>
+<p align="center"><b>Des fonds d'écran animés, sans tout ce qui gâche les autres.</b><br>Tes vidéos et tes images en fond d'écran, écran par écran, sur Windows et Mac.<br>Gratuit. Sans pub, sans compte, sans télémétrie.</p>
 
 <p align="center">
-  <a href="https://github.com/youcefKNL/vitrail/releases/latest/download/Vitrail-Windows.exe"><b>Télécharger pour Windows</b></a>
+  <a href="https://github.com/youcefKNL/vitrail/releases/latest/download/Vitrail-Windows.exe"><b>⬇ Télécharger pour Windows</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/youcefKNL/vitrail/releases/latest/download/Vitrail-Mac.dmg"><b>Télécharger pour Mac</b></a>
+  <a href="https://github.com/youcefKNL/vitrail/releases/latest/download/Vitrail-Mac.dmg"><b>⬇ Télécharger pour Mac</b></a>
 </p>
 
-<p align="center"><img src="docs/windows.png" width="560" alt="La fenêtre de Vitrail : les écrans, le fond choisi et l'ouverture au démarrage"></p>
+<p align="center"><img src="docs/vitrail.png" width="820" alt="Vitrail : la fenêtre de réglages, et un écran vertical avec les capteurs du PC et les horaires de prière"></p>
+
+<p align="center"><i>A free, lightweight live wallpaper app for Windows and macOS. <a href="#in-english">Read in English</a></i></p>
+
+## Pourquoi Vitrail
+
+- **Prêt en deux clics.** Tu choisis un écran, tu cliques sur une vidéo. C'est fini.
+- **Chaque écran a son décor.** Horizontal, vertical ou petit écran de contrôle dans le boîtier : l'image remplit toujours le cadre.
+- **Il se fait oublier.** Un jeu ou une fenêtre en plein écran ? La vidéo se met en pause. Et Vitrail revient tout seul avec l'ordinateur.
+- **Rien ne sort de chez toi.** L'appli ne contient aucun code réseau. Pas « désactivable » : absent.
+- **Ton écran de contrôle, enfin utile** *(Windows)*. Températures, charges, mémoire, horaires de prière : tu choisis quoi afficher et tu le poses à la souris, au pixel près.
+- **Le curseur ne s'y perd plus** *(Windows)*. Interdis-lui un écran d'un seul interrupteur.
+
+| | Windows | Mac |
+|---|:-:|:-:|
+| Vidéos, GIF et images, écran par écran | ✓ | ✓ |
+| Bibliothèque et glisser-déposer | ✓ | ✓ |
+| Pause automatique, ouverture au démarrage | ✓ | ✓ |
+| Widgets capteurs et horaires de prière | ✓ | |
+| Blocage du curseur | ✓ | |
 
 ## Installer
 
 **Windows 10 et 11.** Ouvre `Vitrail-Windows.exe` : il s'installe et se lance, sans droits administrateur.
 Windows peut afficher « Windows a protégé votre ordinateur », car l'appli n'a pas de signature payante. Clique sur *Informations complémentaires*, puis *Exécuter quand même*.
 
-**macOS 13 et plus, Apple Silicon et Intel.** Ouvre `Vitrail-Mac.dmg` et glisse Vitrail dans Applications.
+**Mac, macOS 13 et plus, Apple Silicon et Intel.** Ouvre `Vitrail-Mac.dmg` et glisse Vitrail dans Applications.
 Au premier lancement, macOS le bloque pour la même raison. Va dans *Réglages Système › Confidentialité et sécurité*, puis clique sur *Ouvrir quand même*.
 
 ## Utiliser
@@ -71,3 +90,19 @@ Pousser une étiquette `v1.2.3` fabrique et publie les deux versions (penser à 
 ## Composants tiers
 
 Vitrail Capteurs utilise [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) 0.9.6 (MPL 2.0) et le pilote [PawnIO](https://github.com/namazso/PawnIO) 2.2.0 (GPL 2 ou ultérieure), fournis sans modification. Licences dans `windows/lecteur/licences`.
+
+## Licence
+
+**Gratuit pour un usage personnel. Tous droits réservés.** Vente, usage commercial, copie, modification, redistribution et entraînement d'IA interdits sans accord écrit : voir [LICENSE](LICENSE). Les composants tiers gardent leur propre licence.
+
+Une idée, un bug ? [Ouvre un ticket](https://github.com/youcefKNL/vitrail/issues). Et si Vitrail te plaît, une étoile aide les autres à le trouver.
+
+## In English
+
+**Vitrail is a free, lightweight live wallpaper app for Windows 10/11 and macOS 13+.** Set a video (MP4, MOV), an animated GIF or a picture as your desktop background, with a different one on each monitor, vertical screens included. No ads, no account, no telemetry: the app contains no network code at all.
+
+- Pauses when a window covers the screen, starts with your computer.
+- Windows: drag-and-drop desktop widgets for your sensor panel (CPU and GPU temperature, load, VRAM, RAM, fan) and prayer times with adhan.
+- Windows: lock the mouse cursor out of a secondary monitor.
+
+A simple alternative if Lively Wallpaper or Wallpaper Engine is more than you need. The interface is in French. Free for personal use, all rights reserved: no resale, redistribution or AI training. Vitrail is not affiliated with these products.

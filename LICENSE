@@ -1,0 +1,55 @@
+LICENCE PROPRIÉTAIRE - TOUS DROITS RÉSERVÉS
+Copyright (c) 2026 youcefKNL (https://github.com/youcefKNL)
+
+1. CE QUI EST PROTÉGÉ
+Cette licence couvre tout ce que l'auteur a créé dans ce dépôt : code source,
+interface, textes, icône, captures d'écran, et les applications Vitrail et
+Vitrail Capteurs (« l'Œuvre »). Elle ne couvre pas les éléments de tiers listés
+au point 5.
+
+2. CE QUI EST PERMIS
+Télécharger, installer et utiliser gratuitement, à titre personnel et non
+commercial, les versions mises à disposition par l'auteur, sur autant
+d'ordinateurs que vous le souhaitez. Consulter le code source, et le compiler
+sans le modifier pour ce même usage. Rien d'autre n'est accordé.
+
+3. CE QUI EST INTERDIT SANS ACCORD ÉCRIT PRÉALABLE DE L'AUTEUR
+- vendre l'Œuvre, la louer, la sous-licencier ou en tirer un revenu, direct ou
+  indirect, ou l'intégrer à un produit ou un service, payant ou non ;
+- la reproduire ou la copier, en tout ou partie, hors des copies nécessaires à
+  l'usage permis au point 2 ;
+- la modifier, l'adapter, la traduire ou en tirer une œuvre dérivée ;
+- la redistribuer, la publier, l'héberger ou la mettre en miroir ailleurs ;
+- la collecter automatiquement, ou l'utiliser pour constituer un jeu de données,
+  entraîner, affiner ou évaluer un modèle d'intelligence artificielle ;
+- retirer ou masquer le nom de l'auteur ou la présente licence.
+
+Fouille de textes et de données : l'auteur s'y oppose expressément, au sens de
+l'article 4, paragraphe 3, de la directive (UE) 2019/790 et de l'article
+L.122-5-3 du Code de la propriété intellectuelle. L'indexation par les moteurs
+de recherche, pour mener à ce dépôt, reste permise.
+
+4. LIMITES
+Cette licence ne retire aucun droit que la loi accorde malgré toute clause
+contraire, notamment les exceptions de l'article L.122-5 et les droits de
+l'utilisateur d'un logiciel de l'article L.122-6-1 du Code de la propriété
+intellectuelle, ni les droits que les conditions de GitHub donnent à ses
+utilisateurs (voir un dépôt public et le dupliquer au sein de GitHub).
+
+5. ÉLÉMENTS DE TIERS, SOUS LEUR PROPRE LICENCE
+Fournis sans modification, et que rien ici ne restreint. Textes complets dans
+windows/lecteur/licences.
+- LibreHardwareMonitor 0.9.6 et ses bibliothèques : MPL 2.0 et licences jointes.
+  https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
+- PawnIO 2.2.0, programme distinct : GPL version 2 ou ultérieure.
+  https://github.com/namazso/PawnIO
+
+6. ABSENCE DE GARANTIE
+L'Œuvre est fournie en l'état, sans garantie. Les horaires de prière calculés
+sont indicatifs. Dans les limites de la loi, l'auteur ne répond pas des dommages
+liés à son usage.
+
+7. FIN ET DROIT APPLICABLE
+Tout manquement met fin aussitôt aux permissions du point 2. Droit français.
+
+Demande d'autorisation : ouvrir un ticket sur le dépôt GitHub du projet.
