@@ -1,0 +1,249 @@
+// Les fonds : une fenêtre par écran, glissée entre le papier peint de Windows et les icônes.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace Vitrail
+{
+    static class Bureau
+    {
+        public delegate bool Visite(IntPtr h, IntPtr l);
+        [StructLayout(LayoutKind.Sequential)] public struct Rect { public int G, H, D, B; }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string classe, string titre);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr apres, string classe, string titre);
+        [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, int m, IntPtr w, IntPtr l, int o, int ms, out IntPtr r);
+        [DllImport("user32.dll")] public static extern bool EnumWindows(Visite v, IntPtr l);
+        [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr apres, int x, int y, int l, int ht, int o);
+        [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr h, int cle, byte alpha, int o);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int t);
+
+        // Donne la fenêtre parente et, sur Windows 11 récent, celle des icônes sous laquelle se placer.
+        public static IntPtr Parent(out IntPtr icones)
+        {
+            IntPtr progman = FindWindow("Progman", null), r;
+            icones = IntPtr.Zero;
+            // Message non documenté : l'Explorateur sépare les icônes du papier peint.
+            SendMessageTimeout(progman, 0x052C, (IntPtr)0xD, (IntPtr)1, 0, 1000, out r);
+            if ((GetWindowLong(progman, -20) & 0x200000) != 0)
+            {
+                icones = FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
+                return progman;
+            }
+            IntPtr fond = IntPtr.Zero;
+            EnumWindows((h, l) =>
+            {
+                if (FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                    fond = FindWindowEx(IntPtr.Zero, h, "WorkerW", null);
+                return true;
+            }, IntPtr.Zero);
+            if (fond == IntPtr.Zero) fond = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
+            return fond == IntPtr.Zero ? progman : fond;
+        }
+
+        // Rectangles des fenêtres opaques ouvertes, pour mettre en pause les écrans entièrement couverts.
+        public static List<Rectangle> Fenetres()
+        {
+            var liste = new List<Rectangle>();
+            EnumWindows((h, l) =>
+            {
+                Rect r; int cachee;
+                // Ignore outils, calques transparents et fenêtres des autres bureaux virtuels.
+                if (IsWindowVisible(h) && !IsIconic(h) && (GetWindowLong(h, -20) & 0x800A0) == 0
+                    && (DwmGetWindowAttribute(h, 14, out cachee, 4) != 0 || cachee == 0) && GetWindowRect(h, out r))
+                    liste.Add(Rectangle.FromLTRB(r.G, r.H, r.D, r.B));
+                return true;
+            }, IntPtr.Zero);
+            return liste;
+        }
+    }
+
+    public sealed class Mur : Control
+    {
+        static readonly string[] Images = { ".jpg", ".jpeg", ".png", ".bmp", ".gif" };
+        public readonly Screen Ecran;
+        readonly IntPtr parent, icones;
+        readonly Action<string> signaler;
+        Video video;
+        Image image;
+        bool joue;
+
+        public Mur(Screen ecran, string fichier, Action<string> signaler)
+        {
+            Ecran = ecran; this.signaler = signaler;
+            parent = Bureau.Parent(out icones);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            BackColor = Color.Black;
+            Bureau.Rect p;
+            Bureau.GetWindowRect(parent, out p);
+            Bounds = new Rectangle(ecran.Bounds.X - p.G, ecran.Bounds.Y - p.H, ecran.Bounds.Width, ecran.Bounds.Height);
+
+            bool estImage = Images.Contains(Path.GetExtension(fichier).ToLowerInvariant());
+            if (estImage) image = Charger(fichier, Size);
+            CreateControl();
+            Bureau.SetLayeredWindowAttributes(Handle, 0, 255, 2);
+            Bureau.SetWindowPos(Handle, icones, 0, 0, 0, 0, 0x13);   // sous les icônes, sans bouger ni activer
+            if (!estImage) video = new Video(Handle, fichier, VideoPrete, VideoRefusee);
+            Jouer(true);
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var c = base.CreateParams;
+                c.Parent = parent;
+                c.Style = 0x56000000;      // enfant, visible, découpe enfants et voisins
+                c.ExStyle = 0x08080000;    // layered, jamais activée
+                return c;
+            }
+        }
+
+        // Plus petit rectangle au format de la source qui couvre tout l'écran, centré.
+        public static Rectangle Couvrir(Size source, Size ecran)
+        {
+            double k = Math.Max((double)ecran.Width / source.Width, (double)ecran.Height / source.Height);
+            int l = (int)Math.Ceiling(source.Width * k - 1e-6), h = (int)Math.Ceiling(source.Height * k - 1e-6);
+            return new Rectangle((ecran.Width - l) / 2, (ecran.Height - h) / 2, l, h);
+        }
+
+        static Image Charger(string fichier, Size ecran)
+        {
+            // Copie en mémoire : le fichier reste libre d'être déplacé ou supprimé.
+            var source = Image.FromStream(new MemoryStream(File.ReadAllBytes(fichier)));
+            if (ImageAnimator.CanAnimate(source)) return source;
+            using (source)
+            {
+                if (source.PropertyIdList.Contains(0x112))   // photo de téléphone prise de travers
+                {
+                    int o = source.GetPropertyItem(0x112).Value[0];
+                    var rot = new[] { 0, 0, 4, 2, 6, 5, 1, 7, 3 };
+                    if (o < rot.Length) source.RotateFlip((RotateFlipType)rot[o]);
+                }
+                var b = new Bitmap(ecran.Width, ecran.Height, PixelFormat.Format32bppPArgb);
+                using (var g = Graphics.FromImage(b)) Dessiner(g, source, ecran);
+                return b;
+            }
+        }
+
+        static void Dessiner(Graphics g, Image i, Size ecran)
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.DrawImage(i, Couvrir(i.Size, ecran));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (image == null) return;
+            if (!ImageAnimator.CanAnimate(image)) { e.Graphics.DrawImageUnscaled(image, 0, 0); return; }
+            ImageAnimator.UpdateFrames(image);
+            Dessiner(e.Graphics, image, Size);
+        }
+
+        void ImageSuivante(object s, EventArgs e) { Invalidate(); }
+
+        void VideoPrete() { Poster(() => video.Remplir(Size)); }
+
+        void VideoRefusee()
+        {
+            Poster(() => signaler("Windows ne sait pas lire cette vidéo. Essaie un fichier MP4 (H.264)."));
+        }
+
+        void Poster(Action a)
+        {
+            try { BeginInvoke(a); } catch (InvalidOperationException) { }   // fond retiré entre-temps
+        }
+
+        public void Jouer(bool oui)
+        {
+            if (oui == joue) return;
+            joue = oui;
+            if (video != null) video.Jouer(oui);
+            else if (oui) ImageAnimator.Animate(image, ImageSuivante);
+            else ImageAnimator.StopAnimate(image, ImageSuivante);
+        }
+
+        protected override void Dispose(bool d)
+        {
+            if (d)
+            {
+                if (video != null) video.Dispose();
+                if (image != null) { ImageAnimator.StopAnimate(image, ImageSuivante); image.Dispose(); }
+            }
+            base.Dispose(d);
+        }
+    }
+
+    // Choix enregistrés (un fichier texte : écran, tabulation, chemin) et fonds affichés.
+    static class Murs
+    {
+        static readonly string Fichier = Path.Combine(Program.Donnees, "fonds.txt");
+        public static readonly Dictionary<string, string> Choix = new Dictionary<string, string>();
+        public static readonly Dictionary<string, string> Problemes = new Dictionary<string, string>();
+        static readonly Dictionary<string, Mur> affiches = new Dictionary<string, Mur>();
+        public static event Action Change = delegate { };
+
+        public static void Lire()
+        {
+            if (File.Exists(Fichier))
+                foreach (var l in File.ReadAllLines(Fichier).Select(x => x.Split('\t')).Where(x => x.Length == 2))
+                    Choix[l[0]] = l[1];
+            // Une fenêtre qui couvre tout l'écran = rien à voir dessous, donc rien à décoder.
+            var t = new Timer { Interval = 1000, Enabled = true };
+            t.Tick += delegate
+            {
+                if (affiches.Count == 0) return;
+                var f = Bureau.Fenetres();
+                foreach (var m in affiches.Values) m.Jouer(!f.Any(r => r.Contains(m.Ecran.WorkingArea)));
+            };
+        }
+
+        public static void Choisir(string ecran, string fichier)
+        {
+            if (fichier == null) Choix.Remove(ecran); else Choix[ecran] = fichier;
+            Directory.CreateDirectory(Program.Donnees);
+            File.WriteAllLines(Fichier, Choix.Select(c => c.Key + "\t" + c.Value));
+            Afficher(ecran);
+            Change();
+        }
+
+        public static void ToutAfficher()
+        {
+            foreach (var e in affiches.Keys.Union(Choix.Keys).ToList()) Afficher(e);
+            Change();
+        }
+
+        static void Afficher(string nom)
+        {
+            Mur ancien;
+            if (affiches.TryGetValue(nom, out ancien)) { ancien.Dispose(); affiches.Remove(nom); }
+            Problemes.Remove(nom);
+            string fichier;
+            var ecran = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == nom);
+            if (ecran == null || !Choix.TryGetValue(nom, out fichier)) return;
+            if (!File.Exists(fichier)) { Problemes[nom] = "Fichier introuvable. Choisis-le à nouveau."; return; }
+            try { affiches[nom] = new Mur(ecran, fichier, m => { Problemes[nom] = m; Change(); }); }
+            catch (Exception e)
+            {
+                Problemes[nom] = e is ArgumentException || e is OutOfMemoryException
+                    ? "Cette image est illisible. Essaie un JPG ou un PNG." : "Affichage impossible : " + e.Message;
+            }
+        }
+
+        public static void ToutRetirer()
+        {
+            foreach (var m in affiches.Values) m.Dispose();
+            affiches.Clear();
+        }
+    }
+}

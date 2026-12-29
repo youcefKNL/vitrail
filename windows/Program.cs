@@ -1,0 +1,166 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+[assembly: AssemblyTitle("Vitrail")]
+[assembly: AssemblyProduct("Vitrail")]
+[assembly: AssemblyDescription("Fonds d'écran animés")]
+[assembly: AssemblyVersion("1.0.0")]
+[assembly: TargetFramework(".NETFramework,Version=v4.8")]
+
+namespace Vitrail
+{
+    static class Program
+    {
+        const string CleDemarrage = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string CleDesinstaller = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Vitrail";
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string nom);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+
+        public static readonly string Donnees = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vitrail");
+        static readonly string Dossier = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Vitrail");
+        static readonly string Installe = Path.Combine(Dossier, "Vitrail.exe");
+        static readonly string Raccourci = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vitrail.lnk");
+        static readonly int MsgOuvrir = RegisterWindowMessage("VitrailOuvrir");
+        static readonly int MsgExplorateur = RegisterWindowMessage("TaskbarCreated");
+        static Reglages reglages;
+
+        // Fenêtre invisible : reçoit « ouvre-toi » et le redémarrage de l'Explorateur.
+        sealed class Ecoute : NativeWindow
+        {
+            public Ecoute() { CreateHandle(new CreateParams { Caption = "Vitrail" }); }
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == MsgOuvrir) Ouvrir();
+                if (m.Msg == MsgExplorateur) Murs.ToutAfficher();
+                base.WndProc(ref m);
+            }
+        }
+
+        [STAThread]
+        static void Main(string[] args)
+        {
+            if (args.Contains("--desinstaller")) { Desinstaller(); return; }
+            bool essai = args.Contains("--essai");   // développement : tourne sans s'installer
+            if (!essai && !Application.ExecutablePath.Equals(Installe, StringComparison.OrdinalIgnoreCase))
+            {
+                try { Installer(); }
+                catch (Exception e)
+                {
+                    MessageBox.Show("L'installation n'a pas pu se terminer.\n\n" + e.Message, "Vitrail");
+                }
+                return;
+            }
+            bool premier;
+            using (new Mutex(true, "Vitrail", out premier))
+            {
+                if (!premier) { PostMessage((IntPtr)0xFFFF, MsgOuvrir, IntPtr.Zero, IntPtr.Zero); return; }
+                Application.EnableVisualStyles();
+                var ecoute = new Ecoute();
+                var menu = new ContextMenu(new[] {
+                    new MenuItem("Ouvrir Vitrail", delegate { Ouvrir(); }) { DefaultItem = true },
+                    new MenuItem("Quitter", delegate { Application.Exit(); }) });
+                using (var icone = new NotifyIcon {
+                    Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "Vitrail", ContextMenu = menu, Visible = true })
+                {
+                    icone.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Ouvrir(); };
+                    Murs.Lire();
+                    Murs.ToutAfficher();
+                    SystemEvents.DisplaySettingsChanged += delegate { Murs.ToutAfficher(); };
+                    if (!args.Contains("--demarrage")) Ouvrir();
+                    Application.Run();
+                    Murs.ToutRetirer();
+                }
+                GC.KeepAlive(ecoute);
+            }
+        }
+
+        static void Ouvrir()
+        {
+            if (reglages == null)
+            {
+                reglages = new Reglages();
+                reglages.Fenetre.Closed += delegate { reglages = null; };
+            }
+            reglages.Montrer();
+        }
+
+        public static bool AuDemarrage
+        {
+            get { using (var k = Registry.CurrentUser.OpenSubKey(CleDemarrage)) return k != null && k.GetValue("Vitrail") != null; }
+            set
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(CleDemarrage))
+                    if (value) k.SetValue("Vitrail", "\"" + Application.ExecutablePath + "\" --demarrage");
+                    else k.DeleteValue("Vitrail", false);
+            }
+        }
+
+        static void FermerInstallee()
+        {
+            int moi = Process.GetCurrentProcess().Id;
+            foreach (var p in Process.GetProcessesByName("Vitrail").Where(p => p.Id != moi))
+            {
+                try { if (!p.MainModule.FileName.Equals(Installe, StringComparison.OrdinalIgnoreCase)) continue; }
+                catch (Exception) { continue; }   // processus d'un autre compte, ou déjà fini
+                p.Kill();
+                p.WaitForExit(5000);
+            }
+        }
+
+        // Sans droits administrateur : tout reste dans le compte de l'utilisateur.
+        static void Installer()
+        {
+            FermerInstallee();
+            Directory.CreateDirectory(Dossier);
+            File.Copy(Application.ExecutablePath, Installe, true);
+            bool nouvelle;
+            using (var k = Registry.CurrentUser.OpenSubKey(CleDesinstaller)) nouvelle = k == null;
+            using (var k = Registry.CurrentUser.CreateSubKey(CleDesinstaller))
+            {
+                k.SetValue("DisplayName", "Vitrail");
+                k.SetValue("DisplayVersion", Application.ProductVersion);
+                k.SetValue("DisplayIcon", Installe);
+                k.SetValue("Publisher", "youcefKNL");
+                k.SetValue("UninstallString", "\"" + Installe + "\" --desinstaller");
+                k.SetValue("NoModify", 1);
+                k.SetValue("NoRepair", 1);
+            }
+            // Mise à jour : respecte le choix déjà fait dans les réglages.
+            if (nouvelle)
+                using (var k = Registry.CurrentUser.CreateSubKey(CleDemarrage))
+                    k.SetValue("Vitrail", "\"" + Installe + "\" --demarrage");
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+            dynamic lien = shell.CreateShortcut(Raccourci);
+            lien.TargetPath = Installe;
+            lien.Save();
+            Process.Start(Installe);
+        }
+
+        static void Desinstaller()
+        {
+            if (MessageBox.Show("Désinstaller Vitrail ? Tes images et vidéos ne sont pas touchées.", "Vitrail",
+                MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            FermerInstallee();
+            AuDemarrage = false;
+            Registry.CurrentUser.DeleteSubKey(CleDesinstaller, false);
+            File.Delete(Raccourci);
+            if (Directory.Exists(Donnees)) Directory.Delete(Donnees, true);
+            // Un programme ne peut pas s'effacer lui-même : cmd le fait deux secondes plus tard.
+            Process.Start(new ProcessStartInfo("cmd.exe",
+                "/c ping -n 3 127.0.0.1 >nul & del \"" + Installe + "\" & rmdir \"" + Dossier + "\"")
+                { WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetTempPath() });
+        }
+    }
+}
