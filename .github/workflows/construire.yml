@@ -43,11 +43,15 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view --json assets -q '.assets[].name' | grep -q Vitrail-Mac.dmg || { echo "Pas encore de version Mac publiée"; exit 0; }
+          # Les machines de GitHub se partagent 60 requêtes anonymes par heure ; Vitrail en a besoin d'une.
+          reste=$(curl -s https://api.github.com/rate_limit | plutil -extract resources.core.remaining raw -)
+          echo "requêtes restantes : $reste"
+          [ "$reste" -gt 0 ] || { echo "::warning::Mise à jour non testée : limite de GitHub atteinte"; exit 0; }
           mkdir essai; cp -R sortie/Vitrail.app essai/; plist=essai/Vitrail.app/Contents/Info.plist
           plutil -replace CFBundleShortVersionString -string 0.0.1 $plist; codesign --force --sign - essai/Vitrail.app
-          open essai/Vitrail.app --args --demarrage; sleep 2; avant=$(pgrep -x Vitrail)
+          open --stderr "$PWD/journal.txt" essai/Vitrail.app --args --demarrage; sleep 2; avant=$(pgrep -x Vitrail)
           for i in $(seq 45); do sleep 2; v=$(plutil -extract CFBundleShortVersionString raw $plist); [ "$v" != 0.0.1 ] && break; done
-          sleep 5; apres=$(pgrep -x Vitrail); echo "version $v, processus $avant puis $apres"
+          sleep 5; apres=$(pgrep -x Vitrail); echo "version $v, processus $avant puis $apres"; cat journal.txt
           test "$v" != 0.0.1; test -n "$apres"; test "$avant" != "$apres"; pkill -x Vitrail
       - uses: actions/upload-artifact@v4
         if: always()

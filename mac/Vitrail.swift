@@ -433,7 +433,10 @@ enum MiseAJour {
                         return
                     }
                     attente = 6 * 3600
-                } catch { attente = 600 }   // pas d'internet, GitHub occupé : nouvel essai plus tard
+                } catch {   // pas d'internet, GitHub occupé : nouvel essai plus tard
+                    NSLog("Mise à jour remise à plus tard : %@", String(describing: error))
+                    attente = 600
+                }
             }
         }
     }
