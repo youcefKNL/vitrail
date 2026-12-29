@@ -349,10 +349,12 @@ struct Reglages: View {
                         Button(lien.occupe ? "Annuler" : "Ajouter") { if lien.occupe { lien.annuler() } else { ajouterLien() } }
                     }
                     Text(lien.message).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text("En manque d'inspiration ? Choisis un fond sur [livelywallpaper.app](https://livelywallpaper.app/live-wallpapers/4k/), puis copie le lien de sa page ici.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
             }
-            .frame(width: 592, height: 270)
+            .frame(width: 592, height: 290)
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .dropDestination(for: URL.self) { urls, _ in murs.ajouter(urls.filter(\.isFileURL)); return true }
             .alert("Retirer ce fond de la bibliothèque ?", isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } })) {
@@ -599,9 +601,21 @@ struct Echec: LocalizedError { let errorDescription: String? }
         return u.absoluteString
     }
 
+    /// Le site d'inspiration proposé dans la fenêtre : sa page ne montre qu'un aperçu, la vidéo 4K est à côté.
+    nonisolated static func pleine(_ adresse: String) -> String {
+        adresse.replacingOccurrences(of: #"^https?://(www\.)?livelywallpaper\.app/live-wallpapers/([\w-]+)/?([?#].*)?$"#,
+            with: "https://cdn.livelywallpaper.app/wallpapers/$2/download.mp4", options: .regularExpression)
+    }
+
+    /// Le début du nom de fichier. L'empreinte de l'adresse distingue deux vidéos de même titre.
+    nonisolated static func nom(_ adresse: String) -> String {
+        let fond = adresse.hasPrefix("https://cdn.livelywallpaper.app/wallpapers/") ? URL(string: adresse)?.pathComponents.dropFirst(2).first : nil
+        return (fond ?? "%(title).80B") + " [" + SHA256.hash(data: Data(adresse.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined() + "]"
+    }
+
     func telecharger(_ texte: String, fini: @escaping @MainActor (URL) -> Void) {
         guard !occupe else { return }
-        guard let adresse = Self.nettoyer(texte) else {
+        guard let adresse = Self.nettoyer(texte).map(Self.pleine) else {
             message = "Ce n'est pas une adresse web. Copie le lien de la vidéo dans ton navigateur."
             return
         }
@@ -645,7 +659,7 @@ struct Echec: LocalizedError { let errorDescription: String? }
         p.arguments = ["--ignore-config", "--no-playlist", "--encoding", "utf-8", "--newline", "--no-mtime", "--max-filesize", "2G",
                        "--match-filter", "!is_live", "--js-runtimes", "quickjs:" + js.path,
                        "-f", "bv*[vcodec^=avc1][ext=mp4]/b[ext=mp4]/bv*[ext=mp4]/b", "-P", Self.videos.path,
-                       "-o", "%(title).80B [%(id).40B].%(ext)s", "--no-simulate", "--progress", "--print", "after_move:filepath", "--", adresse]
+                       "-o", Self.nom(adresse) + ".%(ext)s", "--no-simulate", "--progress", "--print", "after_move:filepath", "--", adresse]
         p.standardOutput = sortie
         p.standardError = erreurs
         try p.run()
@@ -674,7 +688,7 @@ struct Echec: LocalizedError { let errorDescription: String? }
 
     nonisolated static func expliquer(_ erreurs: String) -> String {
         guard let e = erreurs.split(separator: "\n").last(where: { $0.hasPrefix("ERROR:") }) else { return "Vidéo en direct ou de plus de 2 Go : Vitrail ne la télécharge pas." }
-        if e.contains("Unsupported URL") { return "Aucune vidéo trouvée à cette adresse." }
+        if e.contains("Unsupported URL") || e.contains("HTTP Error 404") { return "Aucune vidéo trouvée à cette adresse." }
         if e.range(of: "sign in|log ?in|private|cookies|members", options: [.regularExpression, .caseInsensitive]) != nil {
             return "Ce site demande un compte pour cette vidéo : Vitrail ne peut pas la récupérer."
         }
@@ -804,6 +818,8 @@ struct Echec: LocalizedError { let errorDescription: String? }
         precondition(lu(json, "1.9.0") == "ab" && lu(json, "1.10.0") == nil && lu(json, "2.0.0") == nil)
         precondition(lu(json.replacingOccurrences(of: "youcefKNL", with: "autre"), "1.9.0") == nil)
         precondition(Lien.nettoyer(" youtube.com/watch?v=a ") == "https://youtube.com/watch?v=a")
+        precondition(Lien.pleine("https://livelywallpaper.app/live-wallpapers/a-b/") == "https://cdn.livelywallpaper.app/wallpapers/a-b/download.mp4")
+        precondition(Lien.nom("https://cdn.livelywallpaper.app/wallpapers/a-b/download.mp4").hasPrefix("a-b ["))
         for c in ["file:///x.mp4", "bonjour", "", "--exec calc"] { precondition(Lien.nettoyer(c) == nil) }
         print("OK")
     }

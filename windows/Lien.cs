@@ -30,6 +30,21 @@ namespace Vitrail
             return Uri.TryCreate(texte, UriKind.Absolute, out u) && (u.Scheme == "https" || u.Scheme == "http") && u.Host.Contains(".") ? u.AbsoluteUri : null;
         }
 
+        // Le site d'inspiration proposé dans la fenêtre : sa page ne montre qu'un aperçu, la vidéo 4K est à côté.
+        public static string Pleine(string adresse)
+        {
+            return Regex.Replace(adresse, @"^https?://(www\.)?livelywallpaper\.app/live-wallpapers/([\w-]+)/?([?#].*)?$", "https://cdn.livelywallpaper.app/wallpapers/$2/download.mp4");
+        }
+
+        // Le début du nom de fichier. L'empreinte de l'adresse distingue deux vidéos de même titre.
+        static string Nom(string adresse)
+        {
+            var m = Regex.Match(adresse, @"^https://cdn\.livelywallpaper\.app/wallpapers/([\w-]+)/");
+            using (var h = System.Security.Cryptography.SHA256.Create())
+                return (m.Success ? m.Groups[1].Value : "%(title).80B")
+                    + " [" + BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(adresse)), 0, 4).Replace("-", "").ToLowerInvariant() + "]";
+        }
+
         public static void Telecharger(string texte)
         {
             if (Occupe) return;
@@ -37,6 +52,7 @@ namespace Vitrail
             if (adresse == null) { Message = "Ce n'est pas une adresse web. Copie le lien de la vidéo dans ton navigateur."; Change(null); return; }
             var fil = SynchronizationContext.Current;
             Action<string> dire = m => fil.Post(x => { if (Occupe) { Message = m; Change(null); } }, null);
+            adresse = Pleine(adresse);
             Occupe = true; annule = false;
             Message = "Recherche de la vidéo…";
             Change(null);
@@ -76,7 +92,7 @@ namespace Vitrail
             // H.264 d'abord : tous les PC le lisent. Pas de piste son, un fond est muet.
             var args = "--ignore-config --no-playlist --windows-filenames --encoding utf-8 --newline --no-mtime --max-filesize 2G --match-filter !is_live"
                 + " --js-runtimes \"quickjs:" + js + "\" -f \"bv*[vcodec^=avc1][ext=mp4]/b[ext=mp4]/bv*[ext=mp4]/b\" -P \"" + Videos + "\""
-                + " -o \"%(title).80B [%(id).40B].%(ext)s\" --no-simulate --progress --print after_move:filepath -- \"" + adresse + "\"";
+                + " -o \"" + Nom(adresse) + ".%(ext)s\" --no-simulate --progress --print after_move:filepath -- \"" + adresse + "\"";
             string dernier = null;
             var erreurs = new StringBuilder();
             using (var p = new Process { StartInfo = new ProcessStartInfo(ytdlp, args) {
@@ -121,7 +137,7 @@ namespace Vitrail
         {
             var e = erreurs.Split('\n').LastOrDefault(l => l.StartsWith("ERROR:")) ?? "";
             if (e == "") return "Vidéo en direct ou de plus de 2 Go : Vitrail ne la télécharge pas.";
-            if (e.Contains("Unsupported URL")) return "Aucune vidéo trouvée à cette adresse.";
+            if (e.Contains("Unsupported URL") || e.Contains("HTTP Error 404")) return "Aucune vidéo trouvée à cette adresse.";
             if (Regex.IsMatch(e, "sign in|log ?in|private|cookies|members", RegexOptions.IgnoreCase)) return "Ce site demande un compte pour cette vidéo : Vitrail ne peut pas la récupérer.";
             e = Regex.Replace(e.Substring(6).Trim(), @"^\[[^\]]+\]\s*", "");
             return "Téléchargement impossible : " + (e.Length > 160 ? e.Substring(0, 160) + "…" : e);

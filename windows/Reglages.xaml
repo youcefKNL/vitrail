@@ -163,6 +163,7 @@
               <TextBox x:Name="Lien" Style="{StaticResource Champ}" Height="34" AutomationProperties.Name="Lien de la vidéo à ajouter"/>
             </DockPanel>
             <TextBlock x:Name="EtatLien" Style="{StaticResource Legende}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Style="{StaticResource Legende}" Margin="0,2,0,0">En manque d'inspiration ? Choisis un fond sur <Hyperlink x:Name="Inspiration" Foreground="{DynamicResource LienTexte}" NavigateUri="https://livelywallpaper.app/live-wallpapers/4k/">livelywallpaper.app</Hyperlink>, puis copie le lien de sa page ici.</TextBlock>
           </StackPanel>
           <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12" Focusable="False">
             <WrapPanel x:Name="Bibliotheque"/>

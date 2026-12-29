@@ -71,6 +71,8 @@ if ("$($part.X) $($part.Y) $($part.Width) $($part.Height)" -ne '0.5 0 0.5 1') { 
 $lien = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Vitrail.Lien')
 if ($lien::Nettoyer(' youtube.com/watch?v=a" --exec "calc') -match '["\s]') { throw 'Lien mal protégé' }
 foreach ($c in 'file:///C:/x.mp4', 'bonjour', '', '--exec calc') { if ($lien::Nettoyer($c)) { throw "Lien accepté à tort : $c" } }
+if ($lien::Pleine('https://livelywallpaper.app/live-wallpapers/aurora-forest-night/') -ne 'https://cdn.livelywallpaper.app/wallpapers/aurora-forest-night/download.mp4' -or
+    $lien::Pleine('https://youtube.com/watch?v=a') -ne 'https://youtube.com/watch?v=a') { throw 'Adresse mal convertie' }
 # MP4 en morceaux, comme ceux de YouTube : réassemblé une fois, puis laissé tranquille
 $essai = "$sortie\assemble.mp4"; Copy-Item (Join-Path (Split-Path $PSScriptRoot) 'essais\morceaux.mp4') $essai -Force
 $mp4 = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Vitrail.Mp4')

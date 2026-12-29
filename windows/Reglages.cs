@@ -51,6 +51,7 @@ namespace Vitrail
             Couleur("Second", sombre ? "#AEAEB2" : "#636366");
             Couleur("Leve", sombre ? "#6C6C70" : "#FFFFFF");
             Couleur("Accent", "#0071E3");
+            Couleur("LienTexte", sombre ? "#4DA3FF" : "#0066CC");
             Fenetre.Icon = Imaging.CreateBitmapSourceFromHIcon(
                 System.Drawing.Icon.ExtractAssociatedIcon(System.Windows.Forms.Application.ExecutablePath).Handle,
                 Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
@@ -98,6 +99,7 @@ namespace Vitrail
             Action ajouterLien = () => { if (Lien.Occupe) Lien.Annuler(); else Lien.Telecharger(lien.Text); };
             Trouver<Button>("AjouterLien").Click += delegate { ajouterLien(); };
             lien.KeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Enter && !Lien.Occupe) ajouterLien(); };
+            Trouver<System.Windows.Documents.Hyperlink>("Inspiration").RequestNavigate += (o, e) => System.Diagnostics.Process.Start(e.Uri.AbsoluteUri);
             Lien.Change += DireLien;
             DireLien(null);
 
