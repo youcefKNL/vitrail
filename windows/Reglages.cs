@@ -39,25 +39,14 @@ namespace Vitrail
 
         public Reglages()
         {
-            using (var x = Assembly.GetExecutingAssembly().GetManifestResourceStream("Reglages.xaml"))
-                Fenetre = (Window)XamlReader.Load(x);
-            bool sombre = 0.Equals(Registry.GetValue(
-                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1));
-            Couleur("Fond", sombre ? "#1E1E1E" : "#F5F5F7");
-            Couleur("Carte", sombre ? "#2C2C2E" : "#FFFFFF");
-            Couleur("Discret", sombre ? "#48484A" : "#E3E3E8");
-            Couleur("Rail", sombre ? "#7C7C80" : "#8E8E93");
-            Couleur("Texte", sombre ? "#F5F5F7" : "#1D1D1F");
-            Couleur("Second", sombre ? "#AEAEB2" : "#636366");
-            Couleur("Leve", sombre ? "#6C6C70" : "#FFFFFF");
-            Couleur("Accent", "#0071E3");
-            Couleur("LienTexte", sombre ? "#4DA3FF" : "#0066CC");
+            Fenetre = (Window)Apparence.Lire("Reglages.xaml");
+            Fenetre.Resources.MergedDictionaries.Add(Apparence.Charger());
             Fenetre.Icon = Imaging.CreateBitmapSourceFromHIcon(
                 System.Drawing.Icon.ExtractAssociatedIcon(System.Windows.Forms.Application.ExecutablePath).Handle,
                 Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             Fenetre.SourceInitialized += delegate
             {
-                int v = sombre ? 1 : 0;
+                int v = Apparence.Sombre ? 1 : 0;
                 DwmSetWindowAttribute(new WindowInteropHelper(Fenetre).Handle, 20, ref v, 4);
             };
 
@@ -133,11 +122,6 @@ namespace Vitrail
         }
 
         T Trouver<T>(string n) { return (T)Fenetre.FindName(n); }
-
-        void Couleur(string cle, string valeur)
-        {
-            Fenetre.Resources[cle] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(valeur));
-        }
 
         public void Montrer()
         {

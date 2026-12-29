@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 using LibreHardwareMonitor.Hardware;
 
 [assembly: AssemblyTitle("Vitrail Capteurs")]
-[assembly: AssemblyVersion("1.6.0")]
+[assembly: AssemblyVersion("1.6.1")]
 
 static class Lecteur
 {

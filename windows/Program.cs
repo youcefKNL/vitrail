@@ -13,7 +13,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Vitrail")]
 [assembly: AssemblyProduct("Vitrail")]
 [assembly: AssemblyDescription("Fonds d'écran animés et widgets")]
-[assembly: AssemblyVersion("1.6.0")]
+[assembly: AssemblyVersion("1.6.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Vitrail
@@ -65,7 +65,7 @@ namespace Vitrail
                 {
                     // Mise à jour ratée : l'ancienne version reprend, elle réessaiera.
                     if (args.Contains("--maj") && File.Exists(Installe)) Process.Start(Installe, "--demarrage");
-                    else MessageBox.Show("L'installation n'a pas pu se terminer.\n\n" + e.Message, "Vitrail");
+                    else Apparence.Demander("L'installation n'a pas pu se terminer", e.Message, "OK", false);
                 }
                 return 0;
             }
@@ -76,13 +76,20 @@ namespace Vitrail
                 Application.EnableVisualStyles();
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);   // pas de boîte d'erreur : Windows relance Vitrail
                 var ecoute = new Ecoute();
-                var adhan = new MenuItem("Arrêter l'adhan", delegate { Widgets.ArreterAdhan(); }) { Visible = false };
-                Widgets.Change += delegate { adhan.Visible = Widgets.AdhanEnCours; };
-                var menu = new ContextMenu(new[] {
-                    new MenuItem("Ouvrir Vitrail", delegate { Ouvrir(); }) { DefaultItem = true }, adhan,
-                    new MenuItem("Quitter", delegate { Application.Exit(); }) });
+                var menu = new MenuIcone();
+                menu.Ajouter("Ouvrir Vitrail", Ouvrir);
+                var adhan = menu.Ajouter("Arrêter l'adhan", Widgets.ArreterAdhan);
+                menu.Ajouter("Quitter", Application.Exit);
+                // Retiré et non caché : une ligne cachée empêche les lecteurs d'écran de lire tout le menu.
+                Action actualiser = () =>
+                {
+                    if (!Widgets.AdhanEnCours) menu.Items.Remove(adhan);
+                    else if (!menu.Items.Contains(adhan)) menu.Items.Insert(1, adhan);
+                };
+                actualiser();
+                Widgets.Change += actualiser;
                 using (var icone = new NotifyIcon {
-                    Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "Vitrail", ContextMenu = menu, Visible = true })
+                    Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "Vitrail", ContextMenuStrip = menu, Visible = true })
                 {
                     icone.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Ouvrir(); };
                     Config.Lire();
@@ -187,8 +194,7 @@ namespace Vitrail
 
         static void Desinstaller()
         {
-            if (MessageBox.Show("Désinstaller Vitrail ? Tes images et vidéos ne sont pas touchées.", "Vitrail",
-                MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            if (!Apparence.Demander("Désinstaller Vitrail ?", "Tes images et vidéos ne sont pas touchées.", "Désinstaller", true)) return;
             FermerInstallee();
             Config.Lire();
             try { if (Config.Active.ImageVerrou != null) Verrouillage.Rendre(); }
