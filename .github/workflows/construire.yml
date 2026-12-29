@@ -68,7 +68,16 @@ jobs:
           test "$(compte etendus -)" = 1; test "$(compte fonds essai.mov)" = 2
       - name: Essai réel d'un lien vidéo
         if: ${{ !cancelled() }}
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
+          # Quota anonyme de GitHub épuisé par les autres machines : les outils sont posés d'avance.
+          reste=$(curl -s https://api.github.com/rate_limit | plutil -extract resources.core.remaining raw -); echo "requêtes restantes : $reste"
+          if [ "$reste" -lt 3 ]; then
+            o="$HOME/Library/Application Support/Vitrail/outils"; mkdir -p "$o"
+            gh release download -R yt-dlp/yt-dlp -p yt-dlp_macos -D "$o" --clobber
+            gh release download -R quickjs-ng/quickjs -p qjs-darwin-arm64 -D "$o" --clobber
+            touch "$o"/*; chmod +x "$o"/*
+          fi
           id=io.github.youcefknl.vitrail; export LANG=fr_FR.UTF-8; pgrep -x Vitrail || { open sortie/Vitrail.app; sleep 5; }
           # GitHub est souvent refusé par YouTube, donc une bande-annonce libre de Blender.
           osascript mac/essai-clic.applescript "Lien de la vidéo" "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4"
