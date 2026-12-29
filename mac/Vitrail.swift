@@ -42,7 +42,7 @@ func couvrir(_ source: CGSize, _ ecran: CGSize) -> CGRect {
 
     init(_ ecrans: [NSRect], _ fichier: URL, image: Bool, erreur: @escaping @MainActor (String) -> Void) {
         murs = ecrans.map(Mur.init)
-        let zone = ecrans.reduce(.null) { $0.union($1) }
+        let zone = ecrans.reduce(CGRect.null) { $0.union($1) }
 
         if image {
             guard let i = NSImage(contentsOf: fichier), i.size.width > 0 else {

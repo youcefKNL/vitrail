@@ -3,7 +3,7 @@ on: { push: { branches: [essai-etendre-mac] } }
 permissions: { contents: read }
 jobs:
   mac:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-14, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
