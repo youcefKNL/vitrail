@@ -603,7 +603,7 @@ struct Echec: LocalizedError { let errorDescription: String? }
 
     /// Le site d'inspiration proposé dans la fenêtre : sa page ne montre qu'un aperçu, la vidéo 4K est à côté.
     nonisolated static func pleine(_ adresse: String) -> String {
-        adresse.replacingOccurrences(of: #"^https?://(www\.)?livelywallpaper\.app/live-wallpapers/([\w-]+)/?([?#].*)?$"#,
+        adresse.replacingOccurrences(of: #"^https?://(www\.livelywallpaper\.app/live-wallpapers|livelywallpaper\.app/live-wallpapers|cdn\.livelywallpaper\.app/wallpapers)/([\w-]+)/?(preview\.mp4)?([?#].*)?$"#,
             with: "https://cdn.livelywallpaper.app/wallpapers/$2/download.mp4", options: .regularExpression)
     }
 

@@ -33,7 +33,7 @@ namespace Vitrail
         // Le site d'inspiration proposé dans la fenêtre : sa page ne montre qu'un aperçu, la vidéo 4K est à côté.
         public static string Pleine(string adresse)
         {
-            return Regex.Replace(adresse, @"^https?://(www\.)?livelywallpaper\.app/live-wallpapers/([\w-]+)/?([?#].*)?$", "https://cdn.livelywallpaper.app/wallpapers/$2/download.mp4");
+            return Regex.Replace(adresse, @"^https?://(www\.livelywallpaper\.app/live-wallpapers|livelywallpaper\.app/live-wallpapers|cdn\.livelywallpaper\.app/wallpapers)/([\w-]+)/?(preview\.mp4)?([?#].*)?$", "https://cdn.livelywallpaper.app/wallpapers/$2/download.mp4");
         }
 
         // Le début du nom de fichier. L'empreinte de l'adresse distingue deux vidéos de même titre.
