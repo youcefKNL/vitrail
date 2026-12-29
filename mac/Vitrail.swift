@@ -17,60 +17,74 @@ func couvrir(_ source: CGSize, _ ecran: CGSize) -> CGRect {
 
 /// Une fenêtre sans bord, posée juste au-dessus du papier peint et sous les icônes.
 @MainActor final class Mur: NSWindow {
-    private var lecteur: AVQueuePlayer?
-    private var boucle: AVPlayerLooper?
-    private var suivis: [NSObjectProtocol] = []
-    private var etat: NSKeyValueObservation?
-
-    init(_ ecran: NSScreen, _ fichier: URL, image: Bool, erreur: @escaping @MainActor (String) -> Void) {
-        super.init(contentRect: ecran.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        setFrame(ecran.frame, display: false)
+    init(_ ecran: NSRect) {
+        super.init(contentRect: ecran, styleMask: .borderless, backing: .buffered, defer: false)
+        setFrame(ecran, display: false)
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         ignoresMouseEvents = true
         isReleasedWhenClosed = false
         backgroundColor = .black
-        let vue = NSView(frame: NSRect(origin: .zero, size: ecran.frame.size))
+        let vue = NSView(frame: NSRect(origin: .zero, size: ecran.size))
         vue.wantsLayer = true
         contentView = vue
+    }
+}
+
+/// Un fond étalé sur un ou plusieurs écrans. macOS n'affiche pas une fenêtre à cheval sur deux écrans :
+/// chacun a la sienne, et toutes montrent leur part de la même lecture.
+@MainActor final class Affichage {
+    private let murs: [Mur]
+    private var lecteur: AVQueuePlayer?
+    private var boucle: AVPlayerLooper?
+    private var suivis: [NSObjectProtocol] = []
+    private var etat: NSKeyValueObservation?
+
+    init(_ ecrans: [NSRect], _ fichier: URL, image: Bool, erreur: @escaping @MainActor (String) -> Void) {
+        murs = ecrans.map(Mur.init)
+        let zone = ecrans.reduce(.null) { $0.union($1) }
 
         if image {
             guard let i = NSImage(contentsOf: fichier), i.size.width > 0 else {
                 erreur("Cette image est illisible. Essaie un JPG ou un PNG.")
                 return
             }
-            let v = NSImageView(frame: couvrir(i.size, vue.bounds.size))
-            v.imageScaling = .scaleAxesIndependently
-            v.animates = true
-            v.image = i
-            vue.addSubview(v)
+            for m in murs {
+                let v = NSImageView(frame: couvrir(i.size, zone.size).offsetBy(dx: zone.minX - m.frame.minX, dy: zone.minY - m.frame.minY))
+                v.imageScaling = .scaleAxesIndependently
+                v.animates = true
+                v.image = i
+                m.contentView?.addSubview(v)
+            }
         } else {
             let element = AVPlayerItem(url: fichier)
             let l = AVQueuePlayer()
             l.isMuted = true
             l.preventsDisplaySleepDuringVideoPlayback = false
             boucle = AVPlayerLooper(player: l, templateItem: element)
-            let calque = AVPlayerLayer(player: l)
-            calque.videoGravity = .resizeAspectFill
-            calque.frame = vue.bounds
-            vue.layer?.addSublayer(calque)
             lecteur = l
             etat = boucle?.observe(\.status) { b, _ in
                 guard b.status == .failed else { return }
                 Task { @MainActor in erreur("macOS ne sait pas lire cette vidéo. Essaie un fichier MP4 ou MOV.") }
             }
-            // Écran entièrement couvert = rien à voir, donc rien à décoder.
-            suivis.append(NotificationCenter.default.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification, object: self, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.accorder() }
-                })
+            for m in murs {
+                let calque = AVPlayerLayer(player: l)
+                calque.videoGravity = .resizeAspectFill
+                calque.frame = zone.offsetBy(dx: -m.frame.minX, dy: -m.frame.minY)
+                m.contentView?.layer?.addSublayer(calque)
+                // Écrans entièrement couverts = rien à voir, donc rien à décoder.
+                suivis.append(NotificationCenter.default.addObserver(
+                    forName: NSWindow.didChangeOcclusionStateNotification, object: m, queue: .main) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.accorder() }
+                    })
+            }
         }
-        orderFront(nil)
+        murs.forEach { $0.orderFront(nil) }
         accorder()
     }
 
     private func accorder() {
-        if occlusionState.contains(.visible) { lecteur?.play() } else { lecteur?.pause() }
+        if murs.contains(where: { $0.occlusionState.contains(.visible) }) { lecteur?.play() } else { lecteur?.pause() }
     }
 
     func fermer() {
@@ -78,7 +92,7 @@ func couvrir(_ source: CGSize, _ ecran: CGSize) -> CGRect {
         etat = nil
         lecteur?.pause()
         boucle?.disableLooping()
-        close()
+        murs.forEach { $0.close() }
     }
 }
 
@@ -98,11 +112,38 @@ extension NSScreen {
     @Published var bibliotheque = UserDefaults.standard.stringArray(forKey: "bibliotheque") ?? [] {
         didSet { UserDefaults.standard.set(bibliotheque, forKey: "bibliotheque") }
     }
-    private var affiches: [String: Mur] = [:]
+    /// Écrans qui se partagent un seul fond.
+    @Published var etendus = UserDefaults.standard.stringArray(forKey: "etendus") ?? [] {
+        didSet { UserDefaults.standard.set(etendus, forKey: "etendus") }
+    }
+    private var affiches: [String: Affichage] = [:]   // rangés sous le premier écran du groupe
+
+    /// Les écrans qui partagent le fond de celui-ci, lui compris, même débranchés.
+    func groupe(_ cle: String) -> [String] { etendus.contains(cle) && etendus.count > 1 ? etendus : [cle] }
+
+    /// La surface sur laquelle s'étale le fond de cet écran.
+    func zone(_ ecran: NSScreen) -> CGRect {
+        let g = groupe(ecran.cle)
+        return ecrans.filter { g.contains($0.cle) }.map(\.frame).reduce(ecran.frame) { $0.union($1) }
+    }
+
+    /// Le nouvel écran prend le fond du groupe ; celui qui en sort garde ce fond, pour lui seul.
+    func etendre(_ cle: String, _ oui: Bool) {
+        etendus.removeAll { $0 == cle }
+        if oui {
+            etendus.append(cle)
+            if let modele = etendus.first(where: { choix[$0] != nil }) { poser(groupe(cle), choix[modele]) }
+        }
+        toutAfficher()
+    }
+
+    private func poser(_ cles: [String], _ chemin: String?) {
+        for c in cles { choix[c] = chemin }
+        UserDefaults.standard.set(choix, forKey: "fonds")
+    }
 
     func choisir(_ cle: String, _ fichier: URL?) {
-        choix[cle] = fichier?.path
-        UserDefaults.standard.set(choix, forKey: "fonds")
+        poser(groupe(cle), fichier?.path)
         if let fichier { ajouter([fichier]) }
         afficher(cle)
     }
@@ -114,20 +155,26 @@ extension NSScreen {
 
     func toutAfficher() {
         ecrans = NSScreen.screens
-        Set(affiches.keys).union(choix.keys).forEach(afficher)
+        affiches.values.forEach { $0.fermer() }
+        affiches = [:]
+        problemes = [:]
+        Set(choix.keys.map { groupe($0)[0] }).forEach(afficher)
     }
 
     private func afficher(_ cle: String) {
-        affiches.removeValue(forKey: cle)?.fermer()
-        problemes[cle] = nil
-        guard let ecran = ecrans.first(where: { $0.cle == cle }), let chemin = choix[cle] else { return }
+        let g = groupe(cle)
+        affiches.removeValue(forKey: g[0])?.fermer()
+        let signaler: @MainActor (String?) -> Void = { [weak self] m in g.forEach { self?.problemes[$0] = m } }
+        signaler(nil)
+        let presents = ecrans.filter { g.contains($0.cle) }.map(\.frame)
+        guard !presents.isEmpty, let chemin = choix[cle] else { return }
         guard FileManager.default.fileExists(atPath: chemin) else {
-            problemes[cle] = "Fichier introuvable. Choisis-le à nouveau."
+            signaler("Fichier introuvable. Choisis-le à nouveau.")
             return
         }
         let url = URL(fileURLWithPath: chemin)
         let image = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) ?? false
-        affiches[cle] = Mur(ecran, url, image: image) { [weak self] in self?.problemes[cle] = $0 }
+        affiches[g[0]] = Affichage(presents, url, image: image, erreur: signaler)
     }
 }
 
@@ -143,8 +190,21 @@ struct Reglages: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            maquette
-                .frame(width: 560, height: 200)
+            VStack(spacing: 14) {
+                maquette.frame(width: 560, height: 190)
+                if murs.ecrans.count > 1 {
+                    HStack(spacing: 8) {
+                        Text("Étendre le fond sur").fixedSize()
+                        ForEach(murs.ecrans, id: \.cle) { e in
+                            Toggle(e.localizedName, isOn: Binding(get: { murs.etendus.contains(e.cle) }, set: { murs.etendre(e.cle, $0) }))
+                                .toggleStyle(.button).lineLimit(1)
+                                .accessibilityLabel("Étendre le fond sur \(e.localizedName)")
+                        }
+                    }
+                    .frame(maxWidth: 560)
+                    .help("Un seul fond, étalé sur les écrans choisis. Les autres gardent le leur.")
+                }
+            }
                 .padding(16)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
@@ -200,7 +260,8 @@ struct Reglages: View {
     private var description: String {
         guard let c = ecran?.cle else { return "" }
         if let p = murs.problemes[c] { return p }
-        return murs.choix[c].map { ($0 as NSString).lastPathComponent } ?? "Choisis un fond ci-dessous, ou dépose un fichier sur l'écran."
+        if murs.etendus == [c] && murs.ecrans.count > 1 { return "Choisis au moins un autre écran pour étendre le fond." }
+        return murs.choix[c].map { ($0 as NSString).lastPathComponent + (murs.groupe(c).count > 1 ? ", étendu" : "") } ?? "Choisis un fond ci-dessous, ou dépose un fichier sur l'écran."
     }
 
     /// Les écrans, disposés comme sur le bureau.
@@ -209,7 +270,7 @@ struct Reglages: View {
             let tout = murs.ecrans.map(\.frame).reduce(CGRect.null) { $0.union($1) }
             let k = min(g.size.width / max(tout.width, 1), g.size.height / max(tout.height, 1))
             ForEach(murs.ecrans, id: \.cle) { e in
-                Tuile(nom: e.localizedName, fichier: murs.choix[e.cle], actif: e.cle == ecran?.cle) { choisi = e.cle } deposer: {
+                Tuile(nom: e.localizedName, fichier: murs.choix[e.cle], cadre: e.frame, zone: murs.zone(e), actif: e.cle == ecran?.cle) { choisi = e.cle } deposer: {
                     choisi = e.cle
                     murs.choisir(e.cle, $0)
                 }
@@ -235,7 +296,7 @@ struct Reglages: View {
 }
 
 struct Tuile: View {
-    let nom: String, fichier: String?, actif: Bool
+    let nom: String, fichier: String?, cadre: CGRect, zone: CGRect, actif: Bool
     let choisir: () -> Void
     let deposer: (URL) -> Void
     @State private var vignette: NSImage?
@@ -243,7 +304,15 @@ struct Tuile: View {
     var body: some View {
         Button(action: choisir) {
             Color(white: 0.23)
-                .overlay { if let v = vignette { Image(nsImage: v).resizable().scaledToFill() } }
+                .overlay {
+                    if let v = vignette {
+                        GeometryReader { g in   // la part du fond visible sur cet écran
+                            let r = couvrir(v.size, zone.size), kx = g.size.width / cadre.width, ky = g.size.height / cadre.height
+                            Image(nsImage: v).resizable().frame(width: r.width * kx, height: r.height * ky)
+                                .position(x: (r.midX + zone.minX - cadre.minX) * kx, y: (r.midY + cadre.maxY - zone.maxY) * ky)
+                        }
+                    }
+                }
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .padding(3)
                 .background(Color(white: 0.11), in: RoundedRectangle(cornerRadius: 7, style: .continuous))

@@ -1,4 +1,4 @@
-// Fabrique une courte vidéo de test : un fond bleu où passe une barre orange.
+// Fabrique une courte vidéo de test : un fond bleu où passe une barre orange, plus une diagonale fixe.
 import AVFoundation
 let url = URL(fileURLWithPath: CommandLine.arguments[1])
 try? FileManager.default.removeItem(at: url)
@@ -19,6 +19,8 @@ for i in 0..<90 {
         bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue)!
     c.setFillColor(CGColor(red: 0, green: 0.3, blue: 0.8, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 640, height: 360))
     c.setFillColor(CGColor(red: 1, green: 0.6, blue: 0, alpha: 1)); c.fill(CGRect(x: i * 7, y: 0, width: 60, height: 360))
+    c.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1)); c.setLineWidth(4)
+    c.move(to: .zero); c.addLine(to: CGPoint(x: 640, y: 360)); c.strokePath()
     CVPixelBufferUnlockBaseAddress(b!, [])
     a.append(b!, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: 30))
 }
