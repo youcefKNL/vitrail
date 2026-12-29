@@ -43,22 +43,9 @@ jobs:
         run: |
           clang -fobjc-arc -framework Cocoa mac/essai-ecran.m -o sortie/ecran; sortie/ecran & sleep 5
           id=io.github.youcefknl.vitrail; defaults delete $id etendus || true
-          open sortie/Vitrail.app; sleep 5
-          bouton() { osascript -e "on clic(e)
-            tell application \"System Events\"
-              repeat with x in (entire contents of e)
-                try
-                  if description of x is \"Étendre le fond sur $1\" or name of x is \"Étendre le fond sur $1\" then
-                    click x
-                    return \"clic $1\"
-                  end if
-                end try
-              end repeat
-            end tell
-            error \"bouton $1 introuvable\"
-          end clic
-          tell application \"System Events\" to set f to window 1 of process \"Vitrail\"
-          clic(f)"; sleep 2; }
+          open sortie/Vitrail.app; sleep 5; screencapture -x sortie/avant-clic.png
+          export LANG=fr_FR.UTF-8
+          bouton() { osascript mac/essai-clic.applescript "le fond sur $1"; sleep 2; }
           compte() { defaults read $id $1 | grep -c "$2" || true; }
           bouton "Essai"; bouton "Apple Virtual"
           echo "étendus $(compte etendus -), fonds $(compte fonds essai.mov)"
