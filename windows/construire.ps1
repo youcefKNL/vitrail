@@ -61,4 +61,8 @@ if ($maj::Lire($json, [Version]'1.9.0.0')[1] -ne 'ab') { throw 'Mise à jour non
 foreach ($c in @($json, '1.10.0.0'), @($json, '2.0.0.0'), @($json.Replace('youcefKNL', 'autre'), '1.9.0.0'), @($json.Replace('sha256:', ''), '1.9.0.0')) {
   if ($maj::Lire($c[0], [Version]$c[1])) { throw "Mise à jour acceptée à tort : $($c[1])" }
 }
+# Fond étendu : une image 32:9 se partage en deux moitiés exactes
+$rec = { param($x, $y, $l, $h) New-Object Drawing.Rectangle $x, $y, $l, $h }
+$part = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Vitrail.Reglages')::Part((New-Object Drawing.Size 3840, 1080), (& $rec 0 0 1920 1080), (& $rec -1920 0 3840 1080))
+if ("$($part.X) $($part.Y) $($part.Width) $($part.Height)" -ne '0.5 0 0.5 1') { throw "Partage faux : $part" }
 "OK  $exe  $([Math]::Round((Get-Item $exe).Length / 1KB)) Ko"

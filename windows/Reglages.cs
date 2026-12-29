@@ -122,6 +122,10 @@ namespace Vitrail
             if (!cles.Contains(choisi)) choisi = Ecrans.Cle(Screen.PrimaryScreen);
             bool avaitFocus = scene.IsKeyboardFocusWithin;
             scene.Children.Clear();
+            var etendre = Trouver<WrapPanel>("Etendre");
+            int focus = etendre.Children.Cast<UIElement>().ToList().FindIndex(x => x.IsKeyboardFocused);
+            etendre.Children.Clear();
+            Trouver<UIElement>("BlocEtendre").Visibility = ecrans.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             var tout = ecrans.Select(s => s.Bounds).Aggregate(System.Drawing.Rectangle.Union);
             double k = Math.Min(scene.Width / tout.Width, scene.Height / tout.Height);
             for (int i = 0; i < ecrans.Length; i++)
@@ -129,8 +133,9 @@ namespace Vitrail
                 var s = ecrans[i];
                 var ecran = cles[i];
                 var t = new RadioButton {
-                    Style = (Style)Fenetre.FindResource("Ecran"), Content = "Écran " + (i + 1), IsChecked = ecran == choisi,
+                    Style = (Style)Fenetre.FindResource("Ecran"), Content = (s.Bounds.Width * k < 56 ? "" : "Écran ") + (i + 1), IsChecked = ecran == choisi,
                     Width = s.Bounds.Width * k, Height = s.Bounds.Height * k, Background = Gris };
+                AutomationProperties.SetName(t, "Écran " + (i + 1));
                 Canvas.SetLeft(t, (s.Bounds.X - tout.X) * k + (scene.Width - tout.Width * k) / 2);
                 Canvas.SetTop(t, (s.Bounds.Y - tout.Y) * k + (scene.Height - tout.Height * k) / 2);
                 t.Checked += delegate
@@ -151,7 +156,17 @@ namespace Vitrail
                 scene.Children.Add(t);
                 if (avaitFocus && ecran == choisi) t.Focus();
                 string fichier;
-                if (Config.Active.Fonds.TryGetValue(ecran, out fichier)) Vignette(fichier, t);
+                if (Config.Active.Fonds.TryGetValue(ecran, out fichier))
+                {
+                    var groupe = Murs.Groupe(ecran);
+                    Vignette(fichier, t, s.Bounds, ecrans.Where((x, n) => groupe.Contains(cles[n])).Select(x => x.Bounds).Aggregate(System.Drawing.Rectangle.Union));
+                }
+                var p = new CheckBox { Content = "Écran " + (i + 1), IsChecked = Config.Active.Etendus.Contains(ecran), Style = (Style)Fenetre.FindResource("Pastille") };
+                AutomationProperties.SetName(p, "Étendre le fond sur l'écran " + (i + 1));
+                // Après le clic : le dessin remplace cette case.
+                Basculer(p, () => Config.Active.Etendus.Contains(ecran), oui => Fenetre.Dispatcher.BeginInvoke(new Action(() => Murs.Etendre(ecran, oui))));
+                etendre.Children.Add(p);
+                if (focus == i) p.Focus();
             }
             Decrire();
             Lister();
@@ -167,7 +182,8 @@ namespace Vitrail
             string fichier, probleme;
             bool a = Config.Active.Fonds.TryGetValue(choisi, out fichier);
             etat.Text = Murs.Problemes.TryGetValue(choisi, out probleme) ? probleme
-                : a ? Path.GetFileName(fichier) : "Choisis un fond ci-dessous, ou dépose un fichier sur l'écran.";
+                : Config.Active.Etendus.Count == 1 && Config.Active.Etendus[0] == choisi ? "Coche au moins un autre écran pour étendre le fond."
+                : a ? Path.GetFileName(fichier) + (Murs.Groupe(choisi).Count > 1 ? ", étendu" : "") : "Choisis un fond ci-dessous, ou dépose un fichier sur l'écran.";
             retirer.Visibility = a ? Visibility.Visible : Visibility.Collapsed;
             Trouver<CheckBox>("Verrou").IsChecked = Config.Active.Verrouilles.Contains(choisi);
             Trouver<UIElement>("BlocVerrou").Visibility = choisi == Ecrans.Cle(Screen.PrimaryScreen) ? Visibility.Collapsed : Visibility.Visible;
@@ -373,10 +389,19 @@ namespace Vitrail
         }
 
         // La vignette que l'Explorateur affiche déjà ; hors du fil principal car elle peut être lente.
-        void Vignette(string fichier, Control cible)
+        // La part de l'image visible sur un écran, quand elle s'étale sur la zone entière.
+        public static Rect Part(System.Drawing.Size image, System.Drawing.Rectangle ecran, System.Drawing.Rectangle zone)
+        {
+            var r = Mur.Couvrir(image, zone.Size);
+            return new Rect((double)(ecran.X - zone.X - r.X) / r.Width, (double)(ecran.Y - zone.Y - r.Y) / r.Height,
+                (double)ecran.Width / r.Width, (double)ecran.Height / r.Height);
+        }
+
+        void Vignette(string fichier, Control cible, System.Drawing.Rectangle ecran = default(System.Drawing.Rectangle), System.Drawing.Rectangle zone = default(System.Drawing.Rectangle))
         {
             BitmapSource deja;
-            Action<BitmapSource> poser = i => cible.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill };
+            Action<BitmapSource> poser = i => cible.Background = zone.IsEmpty ? new ImageBrush(i) { Stretch = Stretch.UniformToFill }
+                : new ImageBrush(i) { Stretch = Stretch.Fill, Viewbox = Part(new System.Drawing.Size(i.PixelWidth, i.PixelHeight), ecran, zone) };
             if (vignettes.TryGetValue(fichier, out deja)) { poser(deja); return; }
             var fil = new Thread(() =>
             {

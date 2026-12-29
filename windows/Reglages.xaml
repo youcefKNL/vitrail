@@ -125,7 +125,13 @@
 
   <StackPanel Margin="24,20">
     <Border Background="{DynamicResource Carte}" CornerRadius="16">
-      <Canvas x:Name="Scene" Width="560" Height="210" Margin="0,14"/>
+      <StackPanel>
+        <Canvas x:Name="Scene" Width="560" Height="180" Margin="0,14"/>
+        <StackPanel x:Name="BlocEtendre" Orientation="Horizontal" HorizontalAlignment="Center" Margin="16,0,16,6" ToolTip="Un seul fond, étalé sur les écrans cochés. Les autres gardent le leur.">
+          <TextBlock Text="Étendre le fond sur" VerticalAlignment="Center" Margin="0,0,12,8"/>
+          <WrapPanel x:Name="Etendre" MaxWidth="400"/>
+        </StackPanel>
+      </StackPanel>
     </Border>
 
     <DockPanel Margin="4,16,4,16">

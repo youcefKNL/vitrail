@@ -1,4 +1,4 @@
-// Les fonds : une fenêtre par écran, glissée entre le papier peint de Windows et les icônes.
+// Les fonds : une fenêtre par écran, ou une seule pour les écrans réunis, glissée entre le papier peint de Windows et les icônes.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -71,22 +71,30 @@ namespace Vitrail
     {
         public static readonly string[] Videos = { ".mp4", ".mov", ".m4v", ".wmv", ".webm", ".mkv", ".avi" };
         public static readonly string[] Images = { ".jpg", ".jpeg", ".png", ".bmp", ".gif" };
-        public readonly Screen Ecran;
+        public readonly Screen[] Couverts;
         readonly IntPtr parent, icones;
         readonly Action<string> signaler;
         Video video;
         Image image;
         bool joue;
 
-        public Mur(Screen ecran, string fichier, Action<string> signaler)
+        public Mur(Screen[] ecrans, string fichier, Action<string> signaler)
         {
-            Ecran = ecran; this.signaler = signaler;
+            Couverts = ecrans; this.signaler = signaler;
             parent = Bureau.Parent(out icones);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             BackColor = Color.Black;
             Bureau.Rect p;
             Bureau.GetWindowRect(parent, out p);
-            Bounds = new Rectangle(ecran.Bounds.X - p.G, ecran.Bounds.Y - p.H, ecran.Bounds.Width, ecran.Bounds.Height);
+            var tout = ecrans.Select(s => s.Bounds).Aggregate(Rectangle.Union);
+            Bounds = new Rectangle(tout.X - p.G, tout.Y - p.H, tout.Width, tout.Height);
+            if (Screen.AllScreens.Any(s => !ecrans.Contains(s) && s.Bounds.IntersectsWith(tout)))
+            {
+                // Un écran resté à part se trouve entre les autres : le fond ne déborde pas dessus.
+                var zone = new Region(Rectangle.Empty);
+                foreach (var s in ecrans) zone.Union(new Rectangle(s.Bounds.X - tout.X, s.Bounds.Y - tout.Y, s.Bounds.Width, s.Bounds.Height));
+                Region = zone;
+            }
 
             bool estImage = Images.Contains(Path.GetExtension(fichier).ToLowerInvariant());
             if (estImage) image = Charger(fichier, Size);
@@ -185,7 +193,7 @@ namespace Vitrail
         }
     }
 
-    // Les fonds affichés, un par écran au plus.
+    // Les fonds affichés, un par écran au plus ; les écrans réunis n'en ont qu'un, rangé sous le premier.
     static class Murs
     {
         public static readonly Dictionary<string, string> Problemes = new Dictionary<string, string>();
@@ -201,48 +209,71 @@ namespace Vitrail
             {
                 if (affiches.Count + Config.Active.Widgets.Count == 0) return;
                 fenetres = Bureau.Fenetres();
-                foreach (var m in affiches.Values) m.Jouer(!Couvert(m.Ecran));
+                foreach (var m in affiches.Values) m.Jouer(!m.Couverts.All(Couvert));
             };
         }
 
         public static bool Couvert(Screen e) { return fenetres.Any(r => r.Contains(e.WorkingArea)); }
 
+        // Les écrans qui partagent le fond de celui-ci, lui compris, même débranchés.
+        public static List<string> Groupe(string ecran)
+        {
+            var e = Config.Active.Etendus;
+            return e.Contains(ecran) && e.Count > 1 ? e : new List<string> { ecran };
+        }
+
         public static void Choisir(string ecran, string fichier)
         {
             var c = Config.Active;
-            if (fichier == null) c.Fonds.Remove(ecran);
-            else
-            {
-                c.Fonds[ecran] = fichier;
-                if (!c.Bibliotheque.Contains(fichier, StringComparer.OrdinalIgnoreCase)) c.Bibliotheque.Insert(0, fichier);
-            }
+            foreach (var e in Groupe(ecran)) if (fichier == null) c.Fonds.Remove(e); else c.Fonds[e] = fichier;
+            if (fichier != null && !c.Bibliotheque.Contains(fichier, StringComparer.OrdinalIgnoreCase)) c.Bibliotheque.Insert(0, fichier);
             Config.Ecrire();
             Afficher(ecran);
             Widgets.RemettreDevant();
             Change();
         }
 
+        // Le nouvel écran prend le fond du groupe ; celui qui en sort garde ce fond, pour lui seul.
+        public static void Etendre(string ecran, bool oui)
+        {
+            var c = Config.Active;
+            if (oui)
+            {
+                c.Etendus.Add(ecran);
+                var modele = c.Etendus.FirstOrDefault(c.Fonds.ContainsKey);
+                if (modele != null) foreach (var e in Groupe(ecran)) c.Fonds[e] = c.Fonds[modele];
+            }
+            else c.Etendus.Remove(ecran);
+            Config.Ecrire();
+            ToutAfficher();
+        }
+
         public static void ToutAfficher()
         {
-            foreach (var e in affiches.Keys.Union(Config.Active.Fonds.Keys).ToList()) Afficher(e);
+            ToutRetirer();
+            Problemes.Clear();
+            foreach (var e in Config.Active.Fonds.Keys.GroupBy(e => Groupe(e)[0]).Select(g => g.First()).ToList()) Afficher(e);
             Widgets.ToutAfficher();
             Change();
         }
 
-        static void Afficher(string cle)
+        static void Afficher(string ecran)
         {
+            var groupe = Groupe(ecran);
+            var cle = groupe[0];
             Mur ancien;
             if (affiches.TryGetValue(cle, out ancien)) { ancien.Dispose(); affiches.Remove(cle); }
-            Problemes.Remove(cle);
+            Action<string> signaler = m => { foreach (var e in groupe) Problemes[e] = m; };
+            foreach (var e in groupe) Problemes.Remove(e);
             string fichier;
-            var ecran = Ecrans.Trouver(cle);
-            if (ecran == null || !Config.Active.Fonds.TryGetValue(cle, out fichier)) return;
-            if (!File.Exists(fichier)) { Problemes[cle] = "Fichier introuvable. Choisis-le à nouveau."; return; }
-            try { affiches[cle] = new Mur(ecran, fichier, m => { Problemes[cle] = m; Change(); }); }
+            var ecrans = groupe.Select(Ecrans.Trouver).Where(s => s != null).ToArray();
+            if (ecrans.Length == 0 || !Config.Active.Fonds.TryGetValue(ecran, out fichier)) return;
+            if (!File.Exists(fichier)) { signaler("Fichier introuvable. Choisis-le à nouveau."); return; }
+            try { affiches[cle] = new Mur(ecrans, fichier, m => { signaler(m); Change(); }); }
             catch (Exception e)
             {
-                Problemes[cle] = e is ArgumentException || e is OutOfMemoryException
-                    ? "Cette image est illisible. Essaie un JPG ou un PNG." : "Affichage impossible : " + e.Message;
+                signaler(e is ArgumentException || e is OutOfMemoryException
+                    ? "Cette image est illisible. Essaie un JPG ou un PNG." : "Affichage impossible : " + e.Message);
             }
         }
 

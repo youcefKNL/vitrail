@@ -27,6 +27,7 @@
 |---|:-:|:-:|
 | Vidéos, GIF et images, écran par écran | ✓ | ✓ |
 | Bibliothèque et glisser-déposer | ✓ | ✓ |
+| Un seul fond étendu sur plusieurs écrans | ✓ | |
 | Pause automatique, ouverture au démarrage | ✓ | ✓ |
 | Widgets capteurs et horaires de prière | ✓ | |
 | Blocage du curseur | ✓ | |
@@ -43,6 +44,8 @@ Au premier lancement, macOS le bloque pour la même raison. Va dans *Réglages S
 
 1. Clique sur un écran.
 2. Ajoute tes vidéos et tes images à la bibliothèque, puis clique sur celle que tu veux. Tu peux aussi déposer un fichier directement sur l'écran.
+
+**Un seul fond sur plusieurs écrans** (Windows) : coche-les à côté de *Étendre le fond sur*. Les autres, comme un écran de contrôle, gardent le leur. Pour deux écrans côte à côte, prends une image ou une vidéo très large, par exemple en 3840 × 1080 : une vidéo ordinaire sera coupée en haut et en bas.
 
 Ferme la fenêtre : le fond continue. L'icône près de l'horloge (barre des menus sur Mac) sert à rouvrir Vitrail ou à le quitter. Ton fond d'écran d'origine n'est jamais modifié : il revient dès que tu quittes.
 
@@ -105,6 +108,7 @@ Une idée, un bug ? [Ouvre un ticket](https://github.com/youcefKNL/vitrail/issue
 
 - Pauses when a window covers the screen, starts with your computer, updates itself.
 - Windows: drag-and-drop desktop widgets for your sensor panel (CPU and GPU temperature, load, VRAM, RAM, fan) and prayer times with adhan.
+- Windows: span one wallpaper across several monitors, leaving the others alone.
 - Windows: lock the mouse cursor out of a secondary monitor.
 
 A simple alternative if Lively Wallpaper or Wallpaper Engine is more than you need. The interface is in French. Free for personal use, all rights reserved: no resale, redistribution or AI training. Vitrail is not affiliated with these products.

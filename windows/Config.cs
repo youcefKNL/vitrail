@@ -28,6 +28,7 @@ namespace Vitrail
     public sealed class Config
     {
         public Dictionary<string, string> Fonds = new Dictionary<string, string>();
+        public List<string> Etendus = new List<string>();       // écrans qui se partagent un seul fond
         public List<string> Bibliotheque = new List<string>();
         public List<string> Verrouilles = new List<string>();   // écrans interdits au curseur
         public List<Pose> Widgets = new List<Pose>();
