@@ -69,7 +69,8 @@ namespace Vitrail
 
     public sealed class Mur : Control
     {
-        static readonly string[] Images = { ".jpg", ".jpeg", ".png", ".bmp", ".gif" };
+        public static readonly string[] Videos = { ".mp4", ".mov", ".m4v", ".wmv", ".webm", ".mkv", ".avi" };
+        public static readonly string[] Images = { ".jpg", ".jpeg", ".png", ".bmp", ".gif" };
         public readonly Screen Ecran;
         readonly IntPtr parent, icones;
         readonly Action<string> signaler;
@@ -184,58 +185,63 @@ namespace Vitrail
         }
     }
 
-    // Choix enregistrés (un fichier texte : écran, tabulation, chemin) et fonds affichés.
+    // Les fonds affichés, un par écran au plus.
     static class Murs
     {
-        static readonly string Fichier = Path.Combine(Program.Donnees, "fonds.txt");
-        public static readonly Dictionary<string, string> Choix = new Dictionary<string, string>();
         public static readonly Dictionary<string, string> Problemes = new Dictionary<string, string>();
         static readonly Dictionary<string, Mur> affiches = new Dictionary<string, Mur>();
+        static List<Rectangle> fenetres = new List<Rectangle>();
         public static event Action Change = delegate { };
 
-        public static void Lire()
+        public static void Demarrer()
         {
-            if (File.Exists(Fichier))
-                foreach (var l in File.ReadAllLines(Fichier).Select(x => x.Split('\t')).Where(x => x.Length == 2))
-                    Choix[l[0]] = l[1];
             // Une fenêtre qui couvre tout l'écran = rien à voir dessous, donc rien à décoder.
             var t = new Timer { Interval = 1000, Enabled = true };
             t.Tick += delegate
             {
-                if (affiches.Count == 0) return;
-                var f = Bureau.Fenetres();
-                foreach (var m in affiches.Values) m.Jouer(!f.Any(r => r.Contains(m.Ecran.WorkingArea)));
+                if (affiches.Count + Config.Active.Widgets.Count == 0) return;
+                fenetres = Bureau.Fenetres();
+                foreach (var m in affiches.Values) m.Jouer(!Couvert(m.Ecran));
             };
         }
 
+        public static bool Couvert(Screen e) { return fenetres.Any(r => r.Contains(e.WorkingArea)); }
+
         public static void Choisir(string ecran, string fichier)
         {
-            if (fichier == null) Choix.Remove(ecran); else Choix[ecran] = fichier;
-            Directory.CreateDirectory(Program.Donnees);
-            File.WriteAllLines(Fichier, Choix.Select(c => c.Key + "\t" + c.Value));
+            var c = Config.Active;
+            if (fichier == null) c.Fonds.Remove(ecran);
+            else
+            {
+                c.Fonds[ecran] = fichier;
+                if (!c.Bibliotheque.Contains(fichier, StringComparer.OrdinalIgnoreCase)) c.Bibliotheque.Insert(0, fichier);
+            }
+            Config.Ecrire();
             Afficher(ecran);
+            Widgets.RemettreDevant();
             Change();
         }
 
         public static void ToutAfficher()
         {
-            foreach (var e in affiches.Keys.Union(Choix.Keys).ToList()) Afficher(e);
+            foreach (var e in affiches.Keys.Union(Config.Active.Fonds.Keys).ToList()) Afficher(e);
+            Widgets.ToutAfficher();
             Change();
         }
 
-        static void Afficher(string nom)
+        static void Afficher(string cle)
         {
             Mur ancien;
-            if (affiches.TryGetValue(nom, out ancien)) { ancien.Dispose(); affiches.Remove(nom); }
-            Problemes.Remove(nom);
+            if (affiches.TryGetValue(cle, out ancien)) { ancien.Dispose(); affiches.Remove(cle); }
+            Problemes.Remove(cle);
             string fichier;
-            var ecran = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == nom);
-            if (ecran == null || !Choix.TryGetValue(nom, out fichier)) return;
-            if (!File.Exists(fichier)) { Problemes[nom] = "Fichier introuvable. Choisis-le à nouveau."; return; }
-            try { affiches[nom] = new Mur(ecran, fichier, m => { Problemes[nom] = m; Change(); }); }
+            var ecran = Ecrans.Trouver(cle);
+            if (ecran == null || !Config.Active.Fonds.TryGetValue(cle, out fichier)) return;
+            if (!File.Exists(fichier)) { Problemes[cle] = "Fichier introuvable. Choisis-le à nouveau."; return; }
+            try { affiches[cle] = new Mur(ecran, fichier, m => { Problemes[cle] = m; Change(); }); }
             catch (Exception e)
             {
-                Problemes[nom] = e is ArgumentException || e is OutOfMemoryException
+                Problemes[cle] = e is ArgumentException || e is OutOfMemoryException
                     ? "Cette image est illisible. Essaie un JPG ou un PNG." : "Affichage impossible : " + e.Message;
             }
         }

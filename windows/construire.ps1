@@ -26,7 +26,7 @@ $w.Close()
 $exe = "$sortie\Vitrail-Windows.exe"
 & "$net\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ /warnaserror "/out:$exe" "/win32icon:$ico" "/win32manifest:$PSScriptRoot\app.manifest" `
   "/resource:$PSScriptRoot\Reglages.xaml,Reglages.xaml" "/lib:$net\WPF" `
-  /r:System.dll /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
+  /r:System.dll /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
   /r:System.Xaml.dll /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsFormsIntegration.dll `
   "$PSScriptRoot\*.cs"
 if ($LASTEXITCODE) { throw 'Compilation échouée' }

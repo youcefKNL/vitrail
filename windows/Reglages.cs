@@ -1,5 +1,7 @@
 // La fenêtre de réglages. Créée à l'ouverture seulement, pour rester léger en arrière-plan.
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -26,12 +28,14 @@ namespace Vitrail
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int t);
 
-        const string Filtre = "Vidéos et images|*.mp4;*.mov;*.m4v;*.wmv;*.webm;*.mkv;*.avi;*.gif;*.jpg;*.jpeg;*.png;*.bmp|Tous les fichiers|*.*";
+        static readonly string[] Formats = Mur.Videos.Concat(Mur.Images).ToArray();
         public readonly Window Fenetre;
         readonly Canvas scene;
         readonly TextBlock nom, etat;
         readonly Button retirer;
-        string choisi = Screen.PrimaryScreen.DeviceName;
+        readonly Dictionary<string, BitmapSource> vignettes = new Dictionary<string, BitmapSource>();
+        string choisi = Ecrans.Cle(Screen.PrimaryScreen);
+        bool remplit;   // vrai pendant que le code, et non l'utilisateur, change les contrôles
 
         public Reglages()
         {
@@ -45,6 +49,7 @@ namespace Vitrail
             Couleur("Rail", sombre ? "#7C7C80" : "#8E8E93");
             Couleur("Texte", sombre ? "#F5F5F7" : "#1D1D1F");
             Couleur("Second", sombre ? "#AEAEB2" : "#636366");
+            Couleur("Leve", sombre ? "#6C6C70" : "#FFFFFF");
             Couleur("Accent", "#0071E3");
             Fenetre.Icon = Imaging.CreateBitmapSourceFromHIcon(
                 System.Drawing.Icon.ExtractAssociatedIcon(System.Windows.Forms.Application.ExecutablePath).Handle,
@@ -55,25 +60,41 @@ namespace Vitrail
                 DwmSetWindowAttribute(new WindowInteropHelper(Fenetre).Handle, 20, ref v, 4);
             };
 
-            scene = (Canvas)Fenetre.FindName("Scene");
-            nom = (TextBlock)Fenetre.FindName("Nom");
-            etat = (TextBlock)Fenetre.FindName("Etat");
-            retirer = (Button)Fenetre.FindName("Retirer");
+            scene = Trouver<Canvas>("Scene");
+            nom = Trouver<TextBlock>("Nom");
+            etat = Trouver<TextBlock>("Etat");
+            retirer = Trouver<Button>("Retirer");
             retirer.Click += delegate { Murs.Choisir(choisi, null); };
-            ((Button)Fenetre.FindName("Choisir")).Click += delegate
+            RoutedEventHandler onglet = delegate
             {
-                var d = new OpenFileDialog { Filter = Filtre, Title = "Choisir un fond" };
-                if (d.ShowDialog(Fenetre) == true) Murs.Choisir(choisi, d.FileName);
+                bool w = Trouver<RadioButton>("OngletWidgets").IsChecked == true;
+                Trouver<UIElement>("PageWidgets").Visibility = w ? Visibility.Visible : Visibility.Collapsed;
+                Trouver<UIElement>("PageFonds").Visibility = w ? Visibility.Collapsed : Visibility.Visible;
+                if (!w && Widgets.EnPlacement != null) Widgets.Placer(null);
+                if (w) Widgets.LireMesures(RemplirWidgets);
             };
-            var demarrage = (CheckBox)Fenetre.FindName("Demarrage");
+            Trouver<RadioButton>("OngletWidgets").Checked += onglet;
+            Trouver<RadioButton>("OngletFonds").Checked += onglet;
+            Fenetre.AllowDrop = true;
+            Fenetre.Drop += (o, e) => { Ajouter(e.Data.GetData(DataFormats.FileDrop) as string[]); };
+            BrancherWidgets();
+            var demarrage = Trouver<CheckBox>("Demarrage");
             demarrage.IsChecked = Program.AuDemarrage;
             demarrage.Click += delegate { Program.AuDemarrage = demarrage.IsChecked == true; };
 
             Murs.Change += Dessiner;
-            Fenetre.Closed += delegate { Murs.Change -= Dessiner; };
+            Widgets.Change += RemplirWidgets;
+            Fenetre.Closed += delegate
+            {
+                Murs.Change -= Dessiner;
+                Widgets.Change -= RemplirWidgets;
+                if (Widgets.EnPlacement != null) Widgets.Placer(null);
+            };
             Dessiner();
             System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(Fenetre);
         }
+
+        T Trouver<T>(string n) { return (T)Fenetre.FindName(n); }
 
         void Couleur(string cle, string valeur)
         {
@@ -87,56 +108,252 @@ namespace Vitrail
             Fenetre.Activate();
         }
 
-        static string Titre(Screen s) { return "Écran " + s.DeviceName.Replace(@"\\.\DISPLAY", ""); }
-
         // Maquette des écrans, disposés comme sur le bureau.
         void Dessiner()
         {
-            var ecrans = Screen.AllScreens;
-            if (ecrans.All(s => s.DeviceName != choisi)) choisi = Screen.PrimaryScreen.DeviceName;
+            var ecrans = Ecrans.Tous();
+            var cles = ecrans.Select(Ecrans.Cle).ToArray();
+            if (!cles.Contains(choisi)) choisi = Ecrans.Cle(Screen.PrimaryScreen);
             bool avaitFocus = scene.IsKeyboardFocusWithin;
             scene.Children.Clear();
             var tout = ecrans.Select(s => s.Bounds).Aggregate(System.Drawing.Rectangle.Union);
             double k = Math.Min(scene.Width / tout.Width, scene.Height / tout.Height);
-            foreach (var s in ecrans)
+            for (int i = 0; i < ecrans.Length; i++)
             {
-                var ecran = s.DeviceName;
+                var s = ecrans[i];
+                var ecran = cles[i];
                 var t = new RadioButton {
-                    Style = (Style)Fenetre.FindResource("Ecran"), Content = Titre(s), IsChecked = ecran == choisi,
-                    Width = s.Bounds.Width * k, Height = s.Bounds.Height * k,
-                    Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3C)) };
+                    Style = (Style)Fenetre.FindResource("Ecran"), Content = "Écran " + (i + 1), IsChecked = ecran == choisi,
+                    Width = s.Bounds.Width * k, Height = s.Bounds.Height * k, Background = Gris };
                 Canvas.SetLeft(t, (s.Bounds.X - tout.X) * k + (scene.Width - tout.Width * k) / 2);
                 Canvas.SetTop(t, (s.Bounds.Y - tout.Y) * k + (scene.Height - tout.Height * k) / 2);
-                t.Checked += delegate { choisi = ecran; Decrire(); };
+                t.Checked += delegate
+                {
+                    choisi = ecran;
+                    if (Widgets.EnPlacement != null) Widgets.Placer(null);
+                    Decrire(); Lister(); RemplirWidgets();
+                };
                 t.Drop += (o, e) =>
                 {
-                    var f = e.Data.GetData(DataFormats.FileDrop) as string[];
-                    if (f == null || !File.Exists(f[0])) return;
+                    e.Handled = true;
+                    var f = Lisibles(e.Data.GetData(DataFormats.FileDrop) as string[]);
+                    if (f.Count == 0) return;
                     choisi = ecran;
+                    Ajouter(f.ToArray());
                     Murs.Choisir(ecran, f[0]);
                 };
                 scene.Children.Add(t);
                 if (avaitFocus && ecran == choisi) t.Focus();
                 string fichier;
-                if (Murs.Choix.TryGetValue(ecran, out fichier)) Vignette(fichier, t);
+                if (Config.Active.Fonds.TryGetValue(ecran, out fichier)) Vignette(fichier, t);
             }
             Decrire();
+            Lister();
+            RemplirWidgets();
         }
+
+        static readonly Brush Gris = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3C));
 
         void Decrire()
         {
-            var s = Screen.AllScreens.FirstOrDefault(x => x.DeviceName == choisi) ?? Screen.PrimaryScreen;
-            nom.Text = Titre(s) + (s.Primary ? " (principal)" : "");
+            var cles = Ecrans.Tous().Select(Ecrans.Cle).ToList();
+            nom.Text = "Écran " + (cles.IndexOf(choisi) + 1) + (choisi == Ecrans.Cle(Screen.PrimaryScreen) ? " (principal)" : "");
             string fichier, probleme;
-            bool a = Murs.Choix.TryGetValue(choisi, out fichier);
+            bool a = Config.Active.Fonds.TryGetValue(choisi, out fichier);
             etat.Text = Murs.Problemes.TryGetValue(choisi, out probleme) ? probleme
-                : a ? Path.GetFileName(fichier) : "Dépose une vidéo ou une image sur l'écran.";
+                : a ? Path.GetFileName(fichier) : "Choisis un fond ci-dessous, ou dépose un fichier sur l'écran.";
             retirer.Visibility = a ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        // La vignette que l'Explorateur affiche déjà ; hors du fil principal car elle peut être lente.
-        void Vignette(string fichier, RadioButton cible)
+        // ---------- Bibliothèque ----------
+
+        // Garde les images et les vidéos ; un dossier déposé apporte tout son contenu.
+        static List<string> Lisibles(string[] chemins)
         {
+            return (chemins ?? new string[0])
+                .SelectMany(c => Directory.Exists(c) ? Directory.GetFiles(c) : new[] { c })
+                .Where(f => File.Exists(f) && Formats.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList();
+        }
+
+        void Ajouter(string[] chemins)
+        {
+            var b = Config.Active.Bibliotheque;
+            var neufs = Lisibles(chemins).Where(f => !b.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (neufs.Count == 0) return;
+            b.InsertRange(0, neufs);
+            Config.Ecrire();
+            Lister();
+        }
+
+        void Lister()
+        {
+            var panneau = Trouver<WrapPanel>("Bibliotheque");
+            var focus = panneau.Children.OfType<Button>().Where(b => b.IsKeyboardFocused).Select(b => (string)b.Tag).FirstOrDefault();
+            panneau.Children.Clear();
+            var plus = new Button { Style = (Style)Fenetre.FindResource("Vignette"), ToolTip = "Ajouter des vidéos ou des images", BorderBrush = Brushes.Transparent,
+                Content = new TextBlock { Text = "+", FontSize = 30, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) } };
+            plus.SetResourceReference(Control.BackgroundProperty, "Discret");
+            plus.SetResourceReference(Control.ForegroundProperty, "Texte");
+            AutomationProperties.SetName(plus, "Ajouter des vidéos ou des images");
+            plus.Click += delegate
+            {
+                var d = new OpenFileDialog { Multiselect = true, Title = "Ajouter à la bibliothèque",
+                    Filter = "Vidéos et images|*" + string.Join(";*", Formats) };
+                if (d.ShowDialog(Fenetre) == true) Ajouter(d.FileNames);
+            };
+            panneau.Children.Add(plus);
+
+            string actuel;
+            Config.Active.Fonds.TryGetValue(choisi, out actuel);
+            foreach (var fichier in Config.Active.Bibliotheque)
+            {
+                var f = fichier;
+                bool ici = f.Equals(actuel, StringComparison.OrdinalIgnoreCase), video = Mur.Videos.Contains(Path.GetExtension(f).ToLowerInvariant());
+                var b = new Button { Style = (Style)Fenetre.FindResource("Vignette"), Tag = f, ToolTip = Path.GetFileName(f), Background = Gris, BorderBrush = Brushes.Transparent };
+                if (ici) b.SetResourceReference(Control.BorderBrushProperty, "Accent");
+                var dessus = new Grid();
+                b.Content = dessus;
+                if (video)
+                    dessus.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(0xB3, 0, 0, 0)), CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 1, 7, 2),
+                        Margin = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+                        Child = new TextBlock { Text = "Vidéo", FontSize = 11, Foreground = Brushes.White } });
+                AutomationProperties.SetName(b, Path.GetFileName(f) + (video ? ", vidéo" : ", image") + (ici ? ", fond actuel" : ""));
+                b.Click += delegate { Murs.Choisir(choisi, f); };
+                Action oter = () =>
+                {
+                    if (MessageBox.Show(Fenetre, "Retirer « " + Path.GetFileName(f) + " » de la bibliothèque ?\nLe fichier reste sur ton ordinateur.", "Vitrail",
+                        MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+                    Config.Active.Bibliotheque.Remove(f); Config.Ecrire(); Lister();
+                };
+                var croix = new Button { Style = (Style)Fenetre.FindResource("Croix"), IsTabStop = false };   // au clavier : touche Suppr
+                AutomationProperties.SetName(croix, "Retirer " + Path.GetFileName(f));
+                croix.Click += (o, e) => { e.Handled = true; oter(); };
+                dessus.Children.Add(croix);
+                b.KeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Delete) oter(); };
+                panneau.Children.Add(b);
+                Vignette(f, b);
+                if (f == focus) b.Focus();
+            }
+        }
+
+        // ---------- Widgets ----------
+
+        void BrancherWidgets()
+        {
+            var p = Config.Active.Priere;
+            Action appliquer = () => { Config.Ecrire(); Widgets.Redessiner(); };
+            Trouver<Button>("Placer").Click += delegate { Widgets.Placer(Widgets.EnPlacement == null ? choisi : null); };
+            foreach (var type in new[] { Widgets.Capteurs, Widgets.Prieres })
+            {
+                var t = type;
+                var c = Trouver<CheckBox>(t == Widgets.Capteurs ? "Capteurs" : "Prieres");
+                c.Click += delegate { Widgets.Montrer(choisi, t, c.IsChecked == true); };
+            }
+            foreach (var m in Mesure.Toutes)
+                Pastille("Mesures", m.Titre, m.Id, Config.Active.Mesures, Widgets.ToutAfficher);
+            for (int i = 0; i < 6; i++)
+                if (i != 1) Pastille("Sonner", Priere.Noms[i], Priere.Noms[i], p.Sonner, Widgets.Redessiner);
+
+            Trouver<TextBox>("Ville").TextChanged += delegate { if (!remplit) { p.Ville = Trouver<TextBox>("Ville").Text.Trim(); appliquer(); } };
+            Nombre("Latitude", -65, 65, v => p.Latitude = v, appliquer);
+            Nombre("Longitude", -180, 180, v => p.Longitude = v, appliquer);
+            Nombre("Angle", 10, 20, v => p.Angle = v, appliquer);
+            Trouver<Button>("Calendrier").Click += delegate
+            {
+                var d = new OpenFileDialog { Title = "Calendrier de la mosquée", Filter = "Calendrier|*.txt;*.csv" };
+                if (d.ShowDialog(Fenetre) != true) return;
+                try { Priere.LireCalendrier(d.FileName); }
+                catch (Exception e) { Trouver<TextBlock>("NomCalendrier").Text = e.Message; return; }
+                p.Calendrier = d.FileName; appliquer(); RemplirWidgets();
+            };
+            Trouver<Button>("OterCalendrier").Click += delegate { p.Calendrier = null; appliquer(); RemplirWidgets(); };
+            Trouver<Button>("Adhan").Click += delegate
+            {
+                var d = new OpenFileDialog { Title = "Son de l'adhan", Filter = "Sons|*.mp3;*.m4a;*.wav;*.wma;*.flac" };
+                if (d.ShowDialog(Fenetre) == true) { p.Adhan = d.FileName; appliquer(); RemplirWidgets(); }
+            };
+            Trouver<Button>("Ecouter").Click += delegate
+            {
+                if (Widgets.AdhanEnCours) Widgets.ArreterAdhan();
+                else Widgets.JouerAdhan(() => Trouver<TextBlock>("NomAdhan").Text = "Son illisible ou introuvable. Essaie un MP3.");
+            };
+            Trouver<Slider>("Volume").ValueChanged += (o, e) => { if (!remplit) { p.Volume = e.NewValue; Config.Ecrire(); } };
+        }
+
+        void Pastille(string panneau, string texte, string id, List<string> liste, Action apres)
+        {
+            var c = new CheckBox { Content = texte, Tag = id, IsChecked = liste.Contains(id), Style = (Style)Fenetre.FindResource("Pastille") };
+            c.Click += delegate
+            {
+                liste.Remove(id);
+                if (c.IsChecked == true) liste.Add(id);
+                Config.Ecrire();
+                apres();
+            };
+            Trouver<WrapPanel>(panneau).Children.Add(c);
+        }
+
+        void Nombre(string champ, double min, double max, Action<double> ecrire, Action apres)
+        {
+            var t = Trouver<TextBox>(champ);
+            t.TextChanged += delegate
+            {
+                if (remplit) return;
+                double v;
+                bool ok = double.TryParse(t.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= min && v <= max;
+                if (ok) t.SetResourceReference(Control.BorderBrushProperty, "Rail"); else t.BorderBrush = Brushes.Red;
+                t.ToolTip = ok ? null : "Un nombre entre " + min + " et " + max;
+                if (ok) { ecrire(v); apres(); }
+            };
+        }
+
+        void RemplirWidgets()
+        {
+            remplit = true;
+            var p = Config.Active.Priere;
+            Func<string, bool> montre = t => Config.Active.Widgets.Any(w => w.Ecran == choisi && w.Type == t);
+            bool capteurs = montre(Widgets.Capteurs), prieres = montre(Widgets.Prieres), pose = Widgets.EnPlacement != null;
+            Trouver<CheckBox>("Capteurs").IsChecked = capteurs;
+            Trouver<CheckBox>("Prieres").IsChecked = prieres;
+            var placer = Trouver<Button>("Placer");
+            placer.Content = pose ? "Terminer" : "Placer sur l'écran";
+            placer.IsEnabled = capteurs || prieres;
+            placer.Opacity = placer.IsEnabled ? 1 : .45;
+            Trouver<TextBlock>("AidePlacer").Text = pose
+                ? "Sur l'écran, fais glisser les widgets. Coin bleu ou molette : taille. Flèches : au pixel près."
+                : placer.IsEnabled ? "Déplace les widgets directement sur l'écran." : "Active un widget pour l'afficher sur cet écran.";
+
+            var absentes = new List<string>();
+            foreach (CheckBox c in Trouver<WrapPanel>("Mesures").Children)
+            {
+                bool la = Widgets.Mesures.Count == 0 || Widgets.Mesures.ContainsKey((string)c.Tag);
+                c.Opacity = la ? 1 : .55;
+                if (!la) absentes.Add((string)c.Content);
+            }
+            Trouver<TextBlock>("AideMesures").Text = absentes.Count == 0 ? ""
+                : "Pas de valeur pour l'instant : " + string.Join(", ", absentes) + ". Windows ne les donne pas : elles apparaissent quand HWiNFO est ouvert, une fois cochées dans son onglet « Gadget ».";
+
+            Action<string, string> ecrire = (n, v) => { var t = Trouver<TextBox>(n); if (!t.IsKeyboardFocused) t.Text = v; };
+            ecrire("Ville", p.Ville);
+            ecrire("Latitude", p.Latitude.ToString(CultureInfo.InvariantCulture));
+            ecrire("Longitude", p.Longitude.ToString(CultureInfo.InvariantCulture));
+            ecrire("Angle", p.Angle.ToString(CultureInfo.InvariantCulture));
+            Trouver<TextBlock>("NomCalendrier").Text = p.Calendrier == null ? "Mosquée : aucun calendrier, horaires calculés" : "Mosquée : " + Path.GetFileName(p.Calendrier);
+            Trouver<Button>("OterCalendrier").Visibility = p.Calendrier == null ? Visibility.Collapsed : Visibility.Visible;
+            bool son = !string.IsNullOrEmpty(p.Adhan);
+            Trouver<TextBlock>("NomAdhan").Text = son ? "Adhan : " + Path.GetFileName(p.Adhan) : "Adhan : aucun son";
+            Trouver<Button>("Ecouter").Visibility = Trouver<UIElement>("BlocSonner").Visibility = son ? Visibility.Visible : Visibility.Collapsed;
+            Trouver<Button>("Ecouter").Content = Widgets.AdhanEnCours ? "Arrêter" : "Écouter";
+            Trouver<Slider>("Volume").Value = p.Volume;
+            remplit = false;
+        }
+
+        // La vignette que l'Explorateur affiche déjà ; hors du fil principal car elle peut être lente.
+        void Vignette(string fichier, Control cible)
+        {
+            BitmapSource deja;
+            Action<BitmapSource> poser = i => cible.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill };
+            if (vignettes.TryGetValue(fichier, out deja)) { poser(deja); return; }
             var fil = new Thread(() =>
             {
                 IntPtr h = IntPtr.Zero;
@@ -148,8 +365,7 @@ namespace Vitrail
                     if (f.GetImage(((long)600 << 32) | 600, 0x9 /* vraie vignette, pas l'icône */, out h) != 0) return;
                     var i = Imaging.CreateBitmapSourceFromHBitmap(h, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
                     i.Freeze();
-                    Fenetre.Dispatcher.BeginInvoke(new Action(() =>
-                        cible.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill }));
+                    Fenetre.Dispatcher.BeginInvoke(new Action(() => { vignettes[fichier] = i; poser(i); }));
                 }
                 catch (Exception) { }   // pas de vignette : le cadre gris suffit
                 finally { if (h != IntPtr.Zero) DeleteObject(h); }

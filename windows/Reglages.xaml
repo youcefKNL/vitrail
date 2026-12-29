@@ -53,23 +53,149 @@
         </Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+
+    <!-- Onglets : deux segments, comme un contrôle segmenté -->
+    <Style x:Key="Segment" TargetType="RadioButton">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Anneau}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="b" CornerRadius="7" Padding="18,0" Height="28" Background="Transparent">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True">
+          <Setter TargetName="b" Property="Background" Value="{DynamicResource Leve}"/>
+          <Setter Property="FontWeight" Value="SemiBold"/>
+        </Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Une pastille à cocher -->
+    <Style x:Key="Pastille" TargetType="CheckBox">
+      <Setter Property="Margin" Value="0,0,8,8"/>
+      <Setter Property="Foreground" Value="{DynamicResource Texte}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Anneau}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+        <Border x:Name="b" CornerRadius="14" Height="28" Padding="12,0" Background="{DynamicResource Discret}">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock x:Name="v" Text="✓ " Visibility="Collapsed"/><ContentPresenter/>
+          </StackPanel>
+        </Border>
+        <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True">
+          <Setter TargetName="b" Property="Background" Value="{DynamicResource Accent}"/>
+          <Setter TargetName="v" Property="Visibility" Value="Visible"/>
+          <Setter Property="Foreground" Value="White"/>
+        </Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Une vignette de la bibliothèque -->
+    <Style x:Key="Vignette" TargetType="Button">
+      <Setter Property="Width" Value="133"/><Setter Property="Height" Value="84"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Anneau}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Border x:Name="anneau" CornerRadius="11" BorderThickness="3" BorderBrush="{TemplateBinding BorderBrush}"/>
+          <Border Margin="5" CornerRadius="7" Background="{TemplateBinding Background}"/>
+          <ContentPresenter Margin="5"/>
+        </Grid>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.85"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Croix" TargetType="Button">
+      <Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border Width="32" Height="32" Background="Transparent">
+          <Border x:Name="b" Width="20" Height="20" CornerRadius="10" Background="#B3000000">
+            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="9" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#D70015"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Champ" TargetType="TextBox">
+      <Setter Property="Height" Value="30"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Padding" Value="6,0"/>
+      <Setter Property="Background" Value="{DynamicResource Fond}"/><Setter Property="Foreground" Value="{DynamicResource Texte}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Rail}"/><Setter Property="CaretBrush" Value="{DynamicResource Texte}"/>
+    </Style>
+    <Style x:Key="Legende" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Second}"/><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
   </Window.Resources>
 
-  <StackPanel Margin="24">
+  <StackPanel Margin="24,20">
     <Border Background="{DynamicResource Carte}" CornerRadius="16">
-      <Canvas x:Name="Scene" Width="560" Height="280" Margin="0,16"/>
+      <Canvas x:Name="Scene" Width="560" Height="210" Margin="0,14"/>
     </Border>
 
-    <DockPanel Margin="4,20,4,20">
-      <Button x:Name="Choisir" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Background="{DynamicResource Accent}" Foreground="White" Content="Choisir un fond…"/>
-      <Button x:Name="Retirer" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Margin="12,0,8,0" Content="Retirer"/>
-      <StackPanel VerticalAlignment="Center">
+    <DockPanel Margin="4,16,4,16">
+      <Button x:Name="Retirer" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Margin="12,0,0,0" Content="Retirer le fond"/>
+      <StackPanel VerticalAlignment="Center" MinHeight="42">
         <TextBlock x:Name="Nom" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-        <TextBlock x:Name="Etat" Foreground="{DynamicResource Second}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="40" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="Etat" Foreground="{DynamicResource Second}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
       </StackPanel>
     </DockPanel>
 
-    <Border Background="{DynamicResource Carte}" CornerRadius="12" Padding="16,12">
+    <Border Background="{DynamicResource Discret}" CornerRadius="9" Padding="2" HorizontalAlignment="Center" Margin="0,0,0,12">
+      <StackPanel Orientation="Horizontal">
+        <RadioButton x:Name="OngletFonds" Style="{StaticResource Segment}" Content="Bibliothèque" IsChecked="True"/>
+        <RadioButton x:Name="OngletWidgets" Style="{StaticResource Segment}" Content="Widgets"/>
+      </StackPanel>
+    </Border>
+
+    <Border Background="{DynamicResource Carte}" CornerRadius="16" Height="312">
+      <Grid>
+        <ScrollViewer x:Name="PageFonds" VerticalScrollBarVisibility="Auto" Padding="12" Focusable="False">
+          <WrapPanel x:Name="Bibliotheque"/>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="PageWidgets" VerticalScrollBarVisibility="Auto" Padding="16,14" Visibility="Collapsed" Focusable="False">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,14">
+              <Button x:Name="Placer" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Background="{DynamicResource Accent}" Foreground="White" Content="Placer sur l'écran"/>
+              <TextBlock x:Name="AidePlacer" Style="{StaticResource Legende}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            </DockPanel>
+
+            <DockPanel>
+              <CheckBox x:Name="Capteurs" DockPanel.Dock="Right" Style="{StaticResource Interrupteur}" AutomationProperties.Name="Capteurs du PC"/>
+              <TextBlock Text="Capteurs du PC" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <WrapPanel x:Name="Mesures" Margin="0,10,0,0"/>
+            <TextBlock x:Name="AideMesures" Style="{StaticResource Legende}"/>
+
+            <Border Height="1" Background="{DynamicResource Discret}" Margin="0,14"/>
+
+            <DockPanel>
+              <CheckBox x:Name="Prieres" DockPanel.Dock="Right" Style="{StaticResource Interrupteur}" AutomationProperties.Name="Horaires de prière"/>
+              <TextBlock Text="Horaires de prière" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Grid Margin="0,10,0,10">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <StackPanel Margin="0,0,8,0"><TextBlock Text="Ville" Style="{StaticResource Legende}"/><TextBox x:Name="Ville" Style="{StaticResource Champ}" AutomationProperties.Name="Ville"/></StackPanel>
+              <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Text="Latitude" Style="{StaticResource Legende}"/><TextBox x:Name="Latitude" Style="{StaticResource Champ}" AutomationProperties.Name="Latitude"/></StackPanel>
+              <StackPanel Grid.Column="2" Margin="0,0,8,0"><TextBlock Text="Longitude" Style="{StaticResource Legende}"/><TextBox x:Name="Longitude" Style="{StaticResource Champ}" AutomationProperties.Name="Longitude"/></StackPanel>
+              <StackPanel Grid.Column="3"><TextBlock Text="Angle Fajr, Isha" Style="{StaticResource Legende}"/><TextBox x:Name="Angle" Style="{StaticResource Champ}" AutomationProperties.Name="Angle Fajr et Isha"/></StackPanel>
+            </Grid>
+            <DockPanel Margin="0,0,0,8">
+              <Button x:Name="OterCalendrier" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Content="Retirer" Margin="8,0,0,0"/>
+              <Button x:Name="Calendrier" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Content="Choisir…" AutomationProperties.Name="Choisir le calendrier d'une mosquée"/>
+              <TextBlock x:Name="NomCalendrier" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <DockPanel Margin="0,0,0,10">
+              <Button x:Name="Ecouter" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Content="Écouter" Margin="8,0,0,0"/>
+              <Button x:Name="Adhan" DockPanel.Dock="Right" Style="{StaticResource Bouton}" Content="Choisir…" AutomationProperties.Name="Choisir le son de l'adhan"/>
+              <TextBlock x:Name="NomAdhan" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <StackPanel x:Name="BlocSonner">
+              <WrapPanel x:Name="Sonner"/>
+              <DockPanel><TextBlock Text="Volume" Margin="0,0,12,0"/><Slider x:Name="Volume" Maximum="1" LargeChange="0.1" SmallChange="0.05" AutomationProperties.Name="Volume de l'adhan"/></DockPanel>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Border Background="{DynamicResource Carte}" CornerRadius="12" Padding="16,10" Margin="0,12,0,0">
       <DockPanel>
         <CheckBox x:Name="Demarrage" DockPanel.Dock="Right" Style="{StaticResource Interrupteur}" AutomationProperties.Name="Ouvrir au démarrage"/>
         <TextBlock Text="Ouvrir au démarrage" VerticalAlignment="Center"/>

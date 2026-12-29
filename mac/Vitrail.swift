@@ -94,12 +94,21 @@ extension NSScreen {
     @Published var ecrans = NSScreen.screens
     @Published var choix = UserDefaults.standard.dictionary(forKey: "fonds") as? [String: String] ?? [:]
     @Published var problemes: [String: String] = [:]
+    @Published var bibliotheque = UserDefaults.standard.stringArray(forKey: "bibliotheque") ?? [] {
+        didSet { UserDefaults.standard.set(bibliotheque, forKey: "bibliotheque") }
+    }
     private var affiches: [String: Mur] = [:]
 
     func choisir(_ cle: String, _ fichier: URL?) {
         choix[cle] = fichier?.path
         UserDefaults.standard.set(choix, forKey: "fonds")
+        if let fichier { ajouter([fichier]) }
         afficher(cle)
+    }
+
+    func ajouter(_ fichiers: [URL]) {
+        let neufs = fichiers.map(\.path).filter { !bibliotheque.contains($0) }
+        if !neufs.isEmpty { bibliotheque.insert(contentsOf: neufs, at: 0) }
     }
 
     func toutAfficher() {
@@ -126,6 +135,7 @@ extension NSScreen {
 struct Reglages: View {
     @ObservedObject var murs: Murs
     @State private var choisi = NSScreen.screens.first?.cle ?? ""
+    @State private var aRetirer: String?
     @State private var demarrage = SMAppService.mainApp.status == .enabled
 
     private var ecran: NSScreen? { murs.ecrans.first { $0.cle == choisi } ?? murs.ecrans.first }
@@ -133,7 +143,7 @@ struct Reglages: View {
     var body: some View {
         VStack(spacing: 20) {
             maquette
-                .frame(width: 560, height: 280)
+                .frame(width: 560, height: 200)
                 .padding(16)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
@@ -144,12 +154,36 @@ struct Reglages: View {
                 }
                 Spacer()
                 if let c = ecran?.cle, murs.choix[c] != nil {
-                    Button("Retirer") { murs.choisir(c, nil) }
+                    Button("Retirer le fond") { murs.choisir(c, nil) }
                 }
-                Button("Choisir un fond…", action: ouvrir).buttonStyle(.borderedProminent)
             }
             .controlSize(.large)
+            .frame(minHeight: 36)
             .padding(.horizontal, 4)
+
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(126), spacing: 10), count: 4), spacing: 10) {
+                    Button(action: ouvrir) {
+                        Image(systemName: "plus").font(.title2).frame(width: 126, height: 76)
+                            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Ajouter des vidéos ou des images")
+                    ForEach(murs.bibliotheque, id: \.self) { f in
+                        Fond(fichier: f, actif: ecran.map { murs.choix[$0.cle] == f } ?? false) {
+                            if let c = ecran?.cle { murs.choisir(c, URL(fileURLWithPath: f)) }
+                        } retirer: { aRetirer = f }
+                    }
+                }
+                .padding(14)
+            }
+            .frame(width: 592, height: 200)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .dropDestination(for: URL.self) { urls, _ in murs.ajouter(urls.filter(\.isFileURL)); return true }
+            .alert("Retirer ce fond de la bibliothèque ?", isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } })) {
+                Button("Retirer", role: .destructive) { murs.bibliotheque.removeAll { $0 == aRetirer }; aRetirer = nil }
+                Button("Annuler", role: .cancel) { aRetirer = nil }
+            } message: { Text("Le fichier reste sur ton ordinateur.") }
 
             Toggle(isOn: Binding(get: { demarrage }, set: regler)) {
                 Text("Ouvrir au démarrage").frame(maxWidth: .infinity, alignment: .leading)
@@ -165,7 +199,7 @@ struct Reglages: View {
     private var description: String {
         guard let c = ecran?.cle else { return "" }
         if let p = murs.problemes[c] { return p }
-        return murs.choix[c].map { ($0 as NSString).lastPathComponent } ?? "Dépose une vidéo ou une image sur l'écran."
+        return murs.choix[c].map { ($0 as NSString).lastPathComponent } ?? "Choisis un fond ci-dessous, ou dépose un fichier sur l'écran."
     }
 
     /// Les écrans, disposés comme sur le bureau.
@@ -186,10 +220,10 @@ struct Reglages: View {
     }
 
     private func ouvrir() {
-        guard let c = ecran?.cle else { return }
         let p = NSOpenPanel()
         p.allowedContentTypes = [.movie, .image]
-        if p.runModal() == .OK, let u = p.url { murs.choisir(c, u) }
+        p.allowsMultipleSelection = true
+        if p.runModal() == .OK { murs.ajouter(p.urls) }
     }
 
     private func regler(_ oui: Bool) {
@@ -229,13 +263,45 @@ struct Tuile: View {
             deposer(u)
             return true
         }
-        .task(id: fichier) {
-            vignette = nil
-            guard let fichier else { return }
-            let r = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: fichier),
-                size: CGSize(width: 600, height: 600), scale: 1, representationTypes: .thumbnail)
-            vignette = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: r).nsImage
+        .task(id: fichier) { vignette = await miniature(fichier) }
+    }
+}
+
+func miniature(_ fichier: String?) async -> NSImage? {
+    guard let fichier else { return nil }
+    let r = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: fichier),
+        size: CGSize(width: 600, height: 600), scale: 1, representationTypes: .thumbnail)
+    return try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: r).nsImage
+}
+
+/// Une vignette de la bibliothèque.
+struct Fond: View {
+    let fichier: String, actif: Bool
+    let choisir: () -> Void, retirer: () -> Void
+    @State private var vignette: NSImage?
+
+    var body: some View {
+        Button(action: choisir) {
+            Color(white: 0.23)
+                .overlay { if let v = vignette { Image(nsImage: v).resizable().scaledToFill() } }
+                .frame(width: 126, height: 76)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).inset(by: -3).strokeBorder(actif ? Color.accentColor : .clear, lineWidth: 3) }
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .help((fichier as NSString).lastPathComponent)
+        .accessibilityLabel((fichier as NSString).lastPathComponent)
+        .accessibilityAddTraits(actif ? .isSelected : [])
+        .overlay(alignment: .topTrailing) {
+            Button(action: retirer) {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 20, height: 20).background(.black.opacity(0.7), in: Circle()).padding(5)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Retirer de la bibliothèque")
+        }
+        .task(id: fichier) { vignette = await miniature(fichier) }
     }
 }
 

@@ -21,7 +21,7 @@ Au premier lancement, macOS le bloque pour la même raison. Va dans *Réglages S
 ## Utiliser
 
 1. Clique sur un écran.
-2. Choisis un fond, ou dépose un fichier directement sur l'écran.
+2. Ajoute tes vidéos et tes images à la bibliothèque, puis clique sur celle que tu veux. Tu peux aussi déposer un fichier directement sur l'écran.
 
 Ferme la fenêtre : le fond continue. L'icône près de l'horloge (barre des menus sur Mac) sert à rouvrir Vitrail ou à le quitter. Ton fond d'écran d'origine n'est jamais modifié : il revient dès que tu quittes.
 
@@ -29,9 +29,23 @@ Vitrail s'ouvre avec l'ordinateur. Un interrupteur dans la fenêtre permet de l'
 
 **Formats :** MP4 et MOV (H.264) partout, ainsi que GIF, JPG et PNG. Les autres vidéos dépendent de ce que ton système sait lire. Le son est toujours coupé.
 
+## Widgets (Windows)
+
+Onglet *Widgets* : active-les écran par écran, puis clique sur *Placer sur l'écran* et fais-les glisser à la souris ou au doigt. Le coin bleu ou la molette change la taille, les flèches déplacent au pixel près.
+
+- **Capteurs du PC** : coche les mesures voulues parmi les températures, les charges, la VRAM, la RAM, le ventilateur et le disque. La température du processeur, le point chaud et la puissance de la carte graphique demandent [HWiNFO](https://www.hwinfo.com) ouvert, avec ces valeurs cochées dans son onglet *Gadget*.
+- **Horaires de prière** : calculés sur ton ordinateur pour ta ville, ou lus dans le calendrier de ta mosquée. Tu peux ajouter le son de l'adhan et choisir les prières où il sonne.
+
+Le calendrier est un fichier texte, une ligne par jour, **en heure d'hiver toute l'année** (Vitrail ajoute l'heure d'été) :
+
+```
+# Nom de la mosquée
+01/01;06:49;08:42;12:55;14:47;17:08;19:20
+```
+
 ## Léger
 
-- 54 Ko sur Windows, 0,5 Mo sur Mac. Aucune dépendance : Vitrail utilise les lecteurs vidéo déjà présents dans le système.
+- 110 Ko sur Windows, 0,5 Mo sur Mac. Aucune dépendance : Vitrail utilise les lecteurs vidéo déjà présents dans le système.
 - Quand une fenêtre couvre tout l'écran, la vidéo se met en pause.
 
 ## Vie privée

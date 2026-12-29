@@ -12,8 +12,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Vitrail")]
 [assembly: AssemblyProduct("Vitrail")]
-[assembly: AssemblyDescription("Fonds d'écran animés")]
-[assembly: AssemblyVersion("1.0.0")]
+[assembly: AssemblyDescription("Fonds d'écran animés et widgets")]
+[assembly: AssemblyVersion("1.1.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Vitrail
@@ -25,8 +25,10 @@ namespace Vitrail
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string nom);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
 
+        // Développement : tourne sans s'installer, avec ses propres réglages, à côté de la version installée.
+        static readonly bool Essai = Environment.GetCommandLineArgs().Contains("--essai");
         public static readonly string Donnees = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vitrail");
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Essai ? "Vitrail-essai" : "Vitrail");
         static readonly string Dossier = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Vitrail");
         static readonly string Installe = Path.Combine(Dossier, "Vitrail.exe");
@@ -52,8 +54,7 @@ namespace Vitrail
         static void Main(string[] args)
         {
             if (args.Contains("--desinstaller")) { Desinstaller(); return; }
-            bool essai = args.Contains("--essai");   // développement : tourne sans s'installer
-            if (!essai && !Application.ExecutablePath.Equals(Installe, StringComparison.OrdinalIgnoreCase))
+            if (!Essai && !Application.ExecutablePath.Equals(Installe, StringComparison.OrdinalIgnoreCase))
             {
                 try { Installer(); }
                 catch (Exception e)
@@ -63,19 +64,23 @@ namespace Vitrail
                 return;
             }
             bool premier;
-            using (new Mutex(true, "Vitrail", out premier))
+            using (new Mutex(true, Essai ? "VitrailEssai" : "Vitrail", out premier))
             {
                 if (!premier) { PostMessage((IntPtr)0xFFFF, MsgOuvrir, IntPtr.Zero, IntPtr.Zero); return; }
                 Application.EnableVisualStyles();
                 var ecoute = new Ecoute();
+                var adhan = new MenuItem("Arrêter l'adhan", delegate { Widgets.ArreterAdhan(); }) { Visible = false };
+                Widgets.Change += delegate { adhan.Visible = Widgets.AdhanEnCours; };
                 var menu = new ContextMenu(new[] {
-                    new MenuItem("Ouvrir Vitrail", delegate { Ouvrir(); }) { DefaultItem = true },
+                    new MenuItem("Ouvrir Vitrail", delegate { Ouvrir(); }) { DefaultItem = true }, adhan,
                     new MenuItem("Quitter", delegate { Application.Exit(); }) });
                 using (var icone = new NotifyIcon {
                     Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "Vitrail", ContextMenu = menu, Visible = true })
                 {
                     icone.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Ouvrir(); };
-                    Murs.Lire();
+                    Config.Lire();
+                    Murs.Demarrer();
+                    Widgets.Demarrer();
                     Murs.ToutAfficher();
                     SystemEvents.DisplaySettingsChanged += delegate { Murs.ToutAfficher(); };
                     if (!args.Contains("--demarrage")) Ouvrir();

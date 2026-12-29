@@ -30,7 +30,9 @@ namespace Vitrail
         void Pause();
         void _32();
         void SetMuted([MarshalAs(UnmanagedType.Bool)] bool oui);
-        void _34(); void _35(); void _36(); void _37(); void _38();
+        void _34();
+        void SetVolume(double v);
+        void _36(); void _37(); void _38();
         void GetVideoAspectRatio(out int x, out int y);
         void Shutdown();
         void _41(); void _42(); void _43(); void _44();
@@ -60,50 +62,66 @@ namespace Vitrail
 
     sealed class Video : IMFMediaEngineNotify, IDisposable
     {
-        const int Erreur = 5, InfosLues = 10;
+        const int Erreur = 5, InfosLues = 10, Fini = 19;
         [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFStartup(int version, int options);
         [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateAttributes(out IMFAttributes a, int taille);
         [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateDXGIDeviceManager(out int jeton, out IMFDXGIDeviceManager g);
-        [DllImport("d3d11.dll")]
-        static extern int D3D11CreateDevice(IntPtr adaptateur, int type, IntPtr logiciel, int options, IntPtr niveaux, int nb,
-            int sdk, [MarshalAs(UnmanagedType.IUnknown)] out object carte, IntPtr niveau, IntPtr contexte);
 
         static IMFDXGIDeviceManager carteGraphique;   // partagée par tous les écrans
         static bool demarre;
 
         IMFMediaEngine moteur;
-        readonly Action pret, erreur;
+        readonly Action pret, fini, erreur;
 
-        // Attention : « pret » et « erreur » sont appelés depuis un fil de Media Foundation.
+        // Attention : « pret », « fini » et « erreur » sont appelés depuis un fil de Media Foundation.
         public Video(IntPtr fenetre, string fichier, Action pret, Action erreur)
         {
-            this.pret = pret; this.erreur = erreur;
-            if (!demarre) { MFStartup(0x20070, 0); Demarrer(); demarre = true; }
-            IMFAttributes a;
-            MFCreateAttributes(out a, 3);
-            var rappel = new Guid("c60381b8-83a4-41f8-a3d0-de05076849a9");
+            this.pret = pret; this.erreur = erreur; fini = delegate { };
+            var a = Attributs();
+            if (carteGraphique == null) Demarrer();
             var hwnd = new Guid("d988879b-67c9-4d92-baa7-6eadd446039d");
             var dxgi = new Guid("065702da-1094-486d-8617-ee7cc4ee4648");
-            a.SetUnknown(ref rappel, this);
             a.SetUINT64(ref hwnd, fenetre.ToInt64());
             if (carteGraphique != null) a.SetUnknown(ref dxgi, carteGraphique);
-            var usine = (IMFMediaEngineClassFactory)Activator.CreateInstance(
-                Type.GetTypeFromCLSID(new Guid("B44392DA-499B-446b-A4CB-005FEAD0E6D5")));
-            moteur = usine.CreateInstance(4 /* toujours muet */, a);
+            Creer(a, 4 /* toujours muet */);
             moteur.SetMuted(true);
             moteur.SetLoop(true);
             moteur.SetSource(fichier);   // chemin brut : une URL encodée échoue sur les accents
         }
 
+        // Un son, joué une fois.
+        public Video(string fichier, double volume, Action fini, Action erreur)
+        {
+            pret = delegate { }; this.fini = fini; this.erreur = erreur;
+            Creer(Attributs(), 1 /* son seul */);
+            moteur.SetVolume(volume);
+            moteur.SetSource(fichier);
+        }
+
+        IMFAttributes Attributs()
+        {
+            if (!demarre) { MFStartup(0x20070, 0); demarre = true; }
+            IMFAttributes a;
+            MFCreateAttributes(out a, 3);
+            var rappel = new Guid("c60381b8-83a4-41f8-a3d0-de05076849a9");
+            a.SetUnknown(ref rappel, this);
+            return a;
+        }
+
+        void Creer(IMFAttributes a, int options)
+        {
+            var usine = (IMFMediaEngineClassFactory)Activator.CreateInstance(
+                Type.GetTypeFromCLSID(new Guid("B44392DA-499B-446b-A4CB-005FEAD0E6D5")));
+            moteur = usine.CreateInstance(options, a);
+        }
+
         static void Demarrer()
         {
-            object carte;
-            // Sans carte compatible, Media Foundation décode avec le processeur.
-            if (D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x820, IntPtr.Zero, 0, 7, out carte, IntPtr.Zero, IntPtr.Zero) < 0) return;
-            ((ID3D10Multithread)carte).SetMultithreadProtected(1);
+            Graphique.Ouvrir();
+            if (!Graphique.Materiel) return;   // Media Foundation décode alors avec le processeur
             int jeton;
             MFCreateDXGIDeviceManager(out jeton, out carteGraphique);
-            carteGraphique.ResetDevice(carte, jeton);
+            carteGraphique.ResetDevice(Marshal.GetObjectForIUnknown(Graphique.Carte), jeton);
         }
 
         public void Jouer(bool oui) { if (moteur != null) { if (oui) moteur.Play(); else moteur.Pause(); } }
@@ -112,6 +130,7 @@ namespace Vitrail
         {
             if (evenement == Erreur) erreur();
             if (evenement == InfosLues) pret();
+            if (evenement == Fini) fini();
         }
 
         // Recadre pour remplir l'écran. À appeler depuis le fil qui a créé la vidéo.
