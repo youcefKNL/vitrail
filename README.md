@@ -17,7 +17,8 @@
 - **Prêt en deux clics.** Tu choisis un écran, tu cliques sur une vidéo. C'est fini.
 - **Chaque écran a son décor.** Horizontal, vertical ou petit écran de contrôle dans le boîtier : l'image remplit toujours le cadre.
 - **Il se fait oublier.** Un jeu ou une fenêtre en plein écran ? La vidéo se met en pause. Et Vitrail revient tout seul avec l'ordinateur.
-- **Rien ne sort de chez toi.** L'appli ne contient aucun code réseau. Pas « désactivable » : absent.
+- **Rien ne sort de chez toi.** Ni compte, ni statistiques. Vitrail ne se connecte que pour demander à GitHub s'il existe une nouvelle version.
+- **Toujours à jour.** Les nouvelles versions s'installent toutes seules, sans rien te demander ni t'interrompre.
 - **Ton écran de contrôle, enfin utile** *(Windows)*. Températures, charges, mémoire, horaires de prière : tu choisis quoi afficher et tu le poses à la souris, au pixel près.
 - **Le curseur ne s'y perd plus** *(Windows)*. Interdis-lui un écran d'un seul interrupteur.
 
@@ -73,7 +74,7 @@ Choisis un écran secondaire et active *Bloquer le curseur* : la souris ne peut 
 
 ## Vie privée
 
-Vitrail ne contient aucun code réseau : ni statistiques, ni recherche de mises à jour. Les nouvelles versions se téléchargent ici.
+Aucune statistique, aucun compte. Un seul accès à internet : au lancement puis toutes les six heures, Vitrail demande à GitHub le numéro de la dernière version, et l'installe si elle est plus récente, après avoir vérifié son empreinte. Rien sur toi ni sur tes fonds n'est envoyé ; GitHub voit seulement ton adresse IP, comme tout site.
 Seuls le chemin de tes fonds et tes réglages sont enregistrés, sur ton ordinateur.
 
 ## Désinstaller
@@ -99,9 +100,9 @@ Une idée, un bug ? [Ouvre un ticket](https://github.com/youcefKNL/vitrail/issue
 
 ## In English
 
-**Vitrail is a free, lightweight live wallpaper app for Windows 10/11 and macOS 13+.** Set a video (MP4, MOV), an animated GIF or a picture as your desktop background, with a different one on each monitor, vertical screens included. No ads, no account, no telemetry: the app contains no network code at all.
+**Vitrail is a free, lightweight live wallpaper app for Windows 10/11 and macOS 13+.** Set a video (MP4, MOV), an animated GIF or a picture as your desktop background, with a different one on each monitor, vertical screens included. No ads, no account, no telemetry: the app only goes online to check GitHub for a new version.
 
-- Pauses when a window covers the screen, starts with your computer.
+- Pauses when a window covers the screen, starts with your computer, updates itself.
 - Windows: drag-and-drop desktop widgets for your sensor panel (CPU and GPU temperature, load, VRAM, RAM, fan) and prayer times with adhan.
 - Windows: lock the mouse cursor out of a secondary monitor.
 

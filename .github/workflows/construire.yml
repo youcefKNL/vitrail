@@ -38,6 +38,17 @@ jobs:
           screencapture -x sortie/mac-1.png; sleep 1; screencapture -x sortie/mac-2.png
           ps -o rss,%cpu,command -p $(pgrep -x Vitrail)
           test -z "$(lsof -nP -i -a -p $(pgrep -x Vitrail))"
+          pkill -x Vitrail
+      - name: Essai réel de la mise à jour, depuis une fausse version 0.0.1
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view --json assets -q '.assets[].name' | grep -q Vitrail-Mac.dmg || { echo "Pas encore de version Mac publiée"; exit 0; }
+          mkdir essai; cp -R sortie/Vitrail.app essai/; plist=essai/Vitrail.app/Contents/Info.plist
+          plutil -replace CFBundleShortVersionString -string 0.0.1 $plist; codesign --force --sign - essai/Vitrail.app
+          open essai/Vitrail.app --args --demarrage; sleep 2; avant=$(pgrep -x Vitrail)
+          for i in $(seq 45); do sleep 2; v=$(plutil -extract CFBundleShortVersionString raw $plist); [ "$v" != 0.0.1 ] && break; done
+          sleep 5; apres=$(pgrep -x Vitrail); echo "version $v, processus $avant puis $apres"
+          test "$v" != 0.0.1; test -n "$apres"; test "$avant" != "$apres"; pkill -x Vitrail
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: mac, path: "sortie/*.dmg\nsortie/*.png" }

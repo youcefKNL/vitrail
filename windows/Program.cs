@@ -13,7 +13,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Vitrail")]
 [assembly: AssemblyProduct("Vitrail")]
 [assembly: AssemblyDescription("Fonds d'écran animés et widgets")]
-[assembly: AssemblyVersion("1.2.1")]
+[assembly: AssemblyVersion("1.3.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Vitrail
@@ -60,10 +60,12 @@ namespace Vitrail
             if (args.Contains("--desinstaller")) { Desinstaller(); return 0; }
             if (!Essai && !Application.ExecutablePath.Equals(Installe, StringComparison.OrdinalIgnoreCase))
             {
-                try { Installer(); }
+                try { Installer(args.Contains("--maj")); }
                 catch (Exception e)
                 {
-                    MessageBox.Show("L'installation n'a pas pu se terminer.\n\n" + e.Message, "Vitrail");
+                    // Mise à jour ratée : l'ancienne version reprend, elle réessaiera.
+                    if (args.Contains("--maj") && File.Exists(Installe)) Process.Start(Installe, "--demarrage");
+                    else MessageBox.Show("L'installation n'a pas pu se terminer.\n\n" + e.Message, "Vitrail");
                 }
                 return 0;
             }
@@ -88,6 +90,7 @@ namespace Vitrail
                     Murs.ToutAfficher();
                     SystemEvents.DisplaySettingsChanged += delegate { Murs.ToutAfficher(); };
                     if (!args.Contains("--demarrage")) Ouvrir();
+                    if (!Essai) MiseAJour.Demarrer(() => reglages != null || Widgets.AdhanEnCours || Widgets.EnPlacement != null);
                     Application.Run();
                     Murs.ToutRetirer();
                 }
@@ -117,25 +120,26 @@ namespace Vitrail
             }
         }
 
-        static void FermerInstallee()
+        static void FermerInstallee(bool maj = false)
         {
             int moi = Process.GetCurrentProcess().Id;
             foreach (var p in Process.GetProcessesByName("Vitrail").Where(p => p.Id != moi))
             {
                 try { if (!p.MainModule.FileName.Equals(Installe, StringComparison.OrdinalIgnoreCase)) continue; }
                 catch (Exception) { continue; }   // processus d'un autre compte, ou déjà fini
+                if (maj && p.WaitForExit(5000)) continue;   // elle vient de nous lancer et se ferme seule
                 p.Kill();
                 p.WaitForExit(5000);
             }
         }
 
         // Sans droits administrateur : tout reste dans le compte de l'utilisateur.
-        static void Installer()
+        static void Installer(bool maj)
         {
             Directory.CreateDirectory(Dossier);
             for (int essai = 1; ; essai++)
             {
-                FermerInstallee();
+                FermerInstallee(maj);
                 try { File.Copy(Application.ExecutablePath, Installe, true); break; }
                 // L'antivirus garde parfois le fichier ouvert quelques secondes.
                 catch (IOException) { if (essai == 20) throw; Thread.Sleep(500); }
@@ -160,7 +164,7 @@ namespace Vitrail
                     k.SetValue("Vitrail", "\"" + Installe + "\" --demarrage");
             Raccourcir(Raccourci);
             if (bureau) Raccourcir(Bureau);
-            Process.Start(Installe);
+            Process.Start(Installe, maj ? "--demarrage" : "");   // une mise à jour n'ouvre pas la fenêtre
         }
 
         static void Raccourcir(string fichier)

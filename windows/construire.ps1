@@ -54,4 +54,11 @@ foreach ($c in @(1920,1080,1920,1080), @(1920,1080,720,2560), @(1080,1920,1920,1
 # Le curseur sort par le point autorisé le plus proche
 $q = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Vitrail.Curseur')::Sortie((New-Object Drawing.Point 2000, 1500), [Drawing.Rectangle[]]@((New-Object Drawing.Rectangle 0, 0, 1920, 1080)))
 if ($q.X -ne 1919 -or $q.Y -ne 1079) { throw "Sortie du curseur fausse : $q" }
+# Mise à jour : seulement plus récente, avec empreinte, et depuis notre dépôt
+$maj = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Vitrail.MiseAJour')
+$json = '{"tag_name":"v1.10.0","assets":[{"name":"Vitrail-Windows.exe","browser_download_url":"https://github.com/youcefKNL/vitrail/releases/download/v1.10.0/Vitrail-Windows.exe","digest":"sha256:ab"}]}'
+if ($maj::Lire($json, [Version]'1.9.0.0')[1] -ne 'ab') { throw 'Mise à jour non vue' }
+foreach ($c in @($json, '1.10.0.0'), @($json, '2.0.0.0'), @($json.Replace('youcefKNL', 'autre'), '1.9.0.0'), @($json.Replace('sha256:', ''), '1.9.0.0')) {
+  if ($maj::Lire($c[0], [Version]$c[1])) { throw "Mise à jour acceptée à tort : $($c[1])" }
+}
 "OK  $exe  $([Math]::Round((Get-Item $exe).Length / 1KB)) Ko"

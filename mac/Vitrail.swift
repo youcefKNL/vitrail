@@ -1,5 +1,6 @@
-// Vitrail pour macOS 13 et plus. Un seul fichier, aucune dépendance, aucun accès réseau.
+// Vitrail pour macOS 13 et plus. Un seul fichier, aucune dépendance. Seul accès réseau : la recherche de mises à jour.
 import AVFoundation
+import CryptoKit
 import QuickLookThumbnailing
 import ServiceManagement
 import SwiftUI
@@ -305,6 +306,72 @@ struct Fond: View {
     }
 }
 
+// MARK: - Mise à jour
+
+/// Installe seul les nouvelles versions publiées sur GitHub. Aucune donnée n'est envoyée.
+enum MiseAJour {
+    static let depot = "youcefKNL/vitrail"
+    struct Publication: Decodable {
+        struct Fichier: Decodable { let name: String, browser_download_url: URL, digest: String? }
+        let tag_name: String, assets: [Fichier]
+    }
+
+    /// Lien et empreinte SHA-256 de la nouvelle version, ou nil si Vitrail est à jour.
+    static func lire(_ json: Data, _ actuelle: String) throws -> (URL, String)? {
+        let p = try JSONDecoder().decode(Publication.self, from: json)
+        guard p.tag_name.dropFirst().compare(actuelle, options: .numeric) == .orderedDescending,
+              let f = p.assets.first(where: { $0.name == "Vitrail-Mac.dmg" }), let d = f.digest, d.hasPrefix("sha256:"),
+              f.browser_download_url.absoluteString.hasPrefix("https://github.com/\(depot)/releases/download/") else { return nil }
+        return (f.browser_download_url, String(d.dropFirst(7)))
+    }
+
+    /// Remplace l'appli sur le disque. Vrai si une nouvelle version attend d'être relancée.
+    static func installer() async throws -> Bool {
+        let app = Bundle.main.bundleURL, fm = FileManager.default
+        // Ouverte depuis l'image disque, ou isolée par macOS : rien à remplacer.
+        guard fm.isWritableFile(atPath: app.deletingLastPathComponent().path), !app.path.contains("/AppTranslocation/") else { return false }
+        let actuelle = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        let reseau = URLSession(configuration: .ephemeral)
+        let (json, _) = try await reseau.data(from: URL(string: "https://api.github.com/repos/\(depot)/releases/latest")!)
+        guard let (lien, empreinte) = try lire(json, actuelle) else { return false }
+
+        let dossier = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
+        defer { try? fm.removeItem(at: dossier) }
+        let dmg = dossier.appendingPathComponent("maj.dmg"), volume = dossier.appendingPathComponent("volume")
+        let neuve = dossier.appendingPathComponent("Vitrail.app")
+        let (recu, _) = try await reseau.download(from: lien)
+        try fm.moveItem(at: recu, to: dmg)
+        let somme = SHA256.hash(data: try Data(contentsOf: dmg)).map { String(format: "%02x", $0) }.joined()
+        guard somme == empreinte.lowercased() else { throw CocoaError(.fileReadCorruptFile) }
+        try lancer("/usr/bin/hdiutil", "attach", dmg.path, "-nobrowse", "-readonly", "-mountpoint", volume.path)
+        defer { try? lancer("/usr/bin/hdiutil", "detach", volume.path, "-force") }
+        try lancer("/usr/bin/ditto", volume.appendingPathComponent("Vitrail.app").path, neuve.path)
+        try lancer("/usr/bin/codesign", "--verify", "--deep", neuve.path)
+        _ = try fm.replaceItemAt(app, withItemAt: neuve)
+        return true
+    }
+
+    private static func lancer(_ outil: String, _ args: String...) throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: outil)
+        p.arguments = args
+        p.standardOutput = FileHandle.nullDevice
+        try p.run()
+        p.waitUntilExit()
+        if p.terminationStatus != 0 { throw CocoaError(.executableLoad) }
+    }
+
+    /// Un petit script attend la fin de Vitrail, puis ouvre la nouvelle version sans sa fenêtre.
+    @MainActor static func relancer() {
+        UserDefaults.standard.set(SMAppService.mainApp.status == .enabled, forKey: "remettreAuDemarrage")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "while kill -0 $0 2>/dev/null; do sleep 0.2; done; open -g \"$1\" --args --demarrage",
+                       String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+        if (try? p.run()) != nil { NSApp.terminate(nil) }
+    }
+}
+
 // MARK: - Application
 
 @main @MainActor final class Vitrail: NSObject, NSApplicationDelegate {
@@ -348,7 +415,27 @@ struct Fond: View {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
             object: nil, queue: .main) { [murs] _ in MainActor.assumeIsolated { murs.toutAfficher() } }
         murs.toutAfficher()
-        if !alOuverture { ouvrir() }
+        if !alOuverture && !CommandLine.arguments.contains("--demarrage") { ouvrir() }
+
+        // macOS peut oublier l'ouverture au démarrage quand l'appli est remplacée.
+        if UserDefaults.standard.bool(forKey: "remettreAuDemarrage") {
+            if SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
+            UserDefaults.standard.removeObject(forKey: "remettreAuDemarrage")
+        }
+        Task { @MainActor in
+            var attente = 30.0
+            while true {
+                try? await Task.sleep(nanoseconds: UInt64(attente * 1e9))
+                do {
+                    if try await MiseAJour.installer() {
+                        while fenetre?.isVisible == true { try? await Task.sleep(nanoseconds: 60_000_000_000) }
+                        MiseAJour.relancer()
+                        return
+                    }
+                    attente = 6 * 3600
+                } catch { attente = 600 }   // pas d'internet, GitHub occupé : nouvel essai plus tard
+            }
+        }
     }
 
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { ouvrir(); return false }
@@ -375,6 +462,10 @@ struct Fond: View {
             precondition(r.insetBy(dx: -0.01, dy: -0.01).contains(CGRect(origin: .zero, size: e)))
             precondition(abs(r.width / r.height - s.width / s.height) < 0.001)
         }
+        let json = #"{"tag_name":"v1.10.0","assets":[{"name":"Vitrail-Mac.dmg","browser_download_url":"https://github.com/youcefKNL/vitrail/releases/download/v1.10.0/Vitrail-Mac.dmg","digest":"sha256:ab"}]}"#
+        func lu(_ j: String, _ v: String) -> String? { try! MiseAJour.lire(Data(j.utf8), v)?.1 }
+        precondition(lu(json, "1.9.0") == "ab" && lu(json, "1.10.0") == nil && lu(json, "2.0.0") == nil)
+        precondition(lu(json.replacingOccurrences(of: "youcefKNL", with: "autre"), "1.9.0") == nil)
         print("OK")
     }
 }
