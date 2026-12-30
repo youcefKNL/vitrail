@@ -27,6 +27,18 @@ namespace Vitrail
         [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr h, int cle, byte alpha, int o);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int t);
 
+        // À l'ouverture de session, Vitrail peut arriver avant les icônes et la barre des tâches.
+        public static void Attendre()
+        {
+            for (int i = 0; i < 600; i++)
+            {
+                bool pret = false;
+                EnumWindows((h, l) => { pret |= FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero; return true; }, IntPtr.Zero);
+                if (pret && FindWindow("Shell_TrayWnd", null) != IntPtr.Zero) return;
+                System.Threading.Thread.Sleep(100);
+            }
+        }
+
         // Donne la fenêtre parente et, sur Windows 11 récent, celle des icônes sous laquelle se placer.
         public static IntPtr Parent(out IntPtr icones)
         {

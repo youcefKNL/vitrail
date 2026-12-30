@@ -80,7 +80,7 @@ Choisis un écran secondaire et active *Bloquer le curseur* : la souris ne peut 
 
 ## Vie privée
 
-Aucune statistique, aucun compte. Vitrail va sur internet dans deux cas. D'abord, au lancement puis toutes les six heures, Vitrail demande à GitHub le numéro de la dernière version, et l'installe si elle est plus récente, après avoir vérifié son empreinte. Rien sur toi ni sur tes fonds n'est envoyé ; GitHub voit seulement ton adresse IP, comme tout site. Ensuite, quand tu colles le lien d'une vidéo : au premier lien, Vitrail récupère sur GitHub les outils libres [yt-dlp](https://github.com/yt-dlp/yt-dlp) et [QuickJS](https://github.com/quickjs-ng/quickjs), puis contacte le site de la vidéo. Elle est rangée dans le dossier *Vitrail* de tes vidéos. Ne télécharge que ce que tu as le droit de télécharger, et respecte les règles du site.
+Aucune statistique, aucun compte. Vitrail va sur internet dans deux cas. D'abord, au lancement puis toutes les heures, Vitrail demande à GitHub le numéro de la dernière version, et l'installe si elle est plus récente, après avoir vérifié son empreinte. Rien sur toi ni sur tes fonds n'est envoyé ; GitHub voit seulement ton adresse IP, comme tout site. Ensuite, quand tu colles le lien d'une vidéo : au premier lien, Vitrail récupère sur GitHub les outils libres [yt-dlp](https://github.com/yt-dlp/yt-dlp) et [QuickJS](https://github.com/quickjs-ng/quickjs), puis contacte le site de la vidéo. Elle est rangée dans le dossier *Vitrail* de tes vidéos. Ne télécharge que ce que tu as le droit de télécharger, et respecte les règles du site.
 Seuls le chemin de tes fonds et tes réglages sont enregistrés, sur ton ordinateur.
 
 ## Désinstaller

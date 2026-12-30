@@ -31,7 +31,7 @@ namespace Vitrail
                     try
                     {
                         prete = await Task.Run(() => Telecharger());
-                        minuteur.Interval = prete ? 1000 : 6 * 3600 * 1000;
+                        minuteur.Interval = prete ? 1000 : 3600 * 1000;
                     }
                     catch (Exception) { minuteur.Interval = 10 * 60 * 1000; }   // pas d'internet, GitHub occupé : nouvel essai plus tard
                 if (prete && !occupe())
@@ -41,7 +41,7 @@ namespace Vitrail
                         Application.Exit();
                         return;
                     }
-                    catch (Exception) { prete = false; minuteur.Interval = 6 * 3600 * 1000; }   // bloqué par l'antivirus
+                    catch (Exception) { prete = false; minuteur.Interval = 3600 * 1000; }   // bloqué par l'antivirus
                 else if (prete) minuteur.Interval = 60000;
                 minuteur.Start();
             };

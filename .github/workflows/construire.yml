@@ -1,7 +1,7 @@
 name: construire
 on:
   push:
-    branches: [main]
+    branches: [main, demarrage]
     tags: ['v*']
 permissions:
   contents: write
@@ -20,6 +20,10 @@ jobs:
           [void][Windows.System.UserProfile.LockScreen, Windows.System.UserProfile, ContentType = WindowsRuntime]
           "écran verrouillé : $([Windows.System.UserProfile.LockScreen]::OriginalImageFile)"
           if ([Windows.System.UserProfile.LockScreen]::OriginalImageFile -notmatch 'icone') { exit 1 }
+      - name: Essai réel du démarrage, lancé avant le bureau de Windows
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: ./windows/essai-demarrage.ps1
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: Vitrail-Windows.exe }
   mac:

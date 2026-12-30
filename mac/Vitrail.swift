@@ -778,7 +778,7 @@ struct Echec: LocalizedError { let errorDescription: String? }
                         MiseAJour.relancer()
                         return
                     }
-                    attente = 6 * 3600
+                    attente = 3600
                 } catch {   // pas d'internet, GitHub occupé : nouvel essai plus tard
                     NSLog("Mise à jour remise à plus tard : %@", String(describing: error))
                     attente = 600

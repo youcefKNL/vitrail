@@ -13,7 +13,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Vitrail")]
 [assembly: AssemblyProduct("Vitrail")]
 [assembly: AssemblyDescription("Fonds d'écran animés et widgets")]
-[assembly: AssemblyVersion("1.6.1")]
+[assembly: AssemblyVersion("1.6.2")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Vitrail
@@ -21,6 +21,7 @@ namespace Vitrail
     static class Program
     {
         const string CleDemarrage = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string CleAutorise = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";   // Gestionnaire des tâches
         const string CleDesinstaller = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Vitrail";
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string nom);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
@@ -57,6 +58,7 @@ namespace Vitrail
         {
             if (args.Contains("--installer-capteurs")) return Lecteur.Installer();
             if (args.Contains("--desinstaller-capteurs")) return Lecteur.Desinstaller();
+            if (args.Contains("--session") && !AuDemarrage) return 0;
             if (args.Contains("--desinstaller")) { Desinstaller(); return 0; }
             if (!Essai && !Application.ExecutablePath.Equals(Installe, StringComparison.OrdinalIgnoreCase))
             {
@@ -72,7 +74,9 @@ namespace Vitrail
             bool premier;
             using (new Mutex(true, Essai ? "VitrailEssai" : "Vitrail", out premier))
             {
+                if (!premier && args.Contains("--demarrage")) return 0;   // la liste de démarrage arrive après la tâche
                 if (!premier) { PostMessage((IntPtr)0xFFFF, MsgOuvrir, IntPtr.Zero, IntPtr.Zero); return 0; }
+                if (args.Contains("--demarrage")) Vitrail.Bureau.Attendre();
                 Application.EnableVisualStyles();
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);   // pas de boîte d'erreur : Windows relance Vitrail
                 var ecoute = new Ecoute();
@@ -127,9 +131,18 @@ namespace Vitrail
 
         public static bool AuDemarrage
         {
-            get { using (var k = Registry.CurrentUser.OpenSubKey(CleDemarrage)) return k != null && k.GetValue("Vitrail") != null; }
+            get
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(CleAutorise))
+                {
+                    var etat = k == null ? null : k.GetValue("Vitrail") as byte[];
+                    if (etat != null && etat.Length > 0 && etat[0] % 2 == 1) return false;   // impair : désactivé
+                }
+                using (var k = Registry.CurrentUser.OpenSubKey(CleDemarrage)) return k != null && k.GetValue("Vitrail") != null;
+            }
             set
             {
+                using (var k = Registry.CurrentUser.OpenSubKey(CleAutorise, true)) if (k != null) k.DeleteValue("Vitrail", false);
                 using (var k = Registry.CurrentUser.CreateSubKey(CleDemarrage))
                     if (value) k.SetValue("Vitrail", "\"" + Application.ExecutablePath + "\" --demarrage");
                     else k.DeleteValue("Vitrail", false);
