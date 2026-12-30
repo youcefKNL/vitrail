@@ -1,7 +1,7 @@
 name: construire
 on:
   push:
-    branches: [main, demarrage]
+    branches: [main]
     tags: ['v*']
 permissions:
   contents: write
