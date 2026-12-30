@@ -30,7 +30,7 @@ $a = [Reflection.Assembly]::LoadFrom($exe); $c = $a.GetType('Vitrail.Config')::A
 Add-Type -AssemblyName System.Windows.Forms
 $c.Fonds[$a.GetType('Vitrail.Ecrans')::Cle([Windows.Forms.Screen]::PrimaryScreen)] = "$PWD\icone.png"
 $a.GetType('Vitrail.Config')::Ecrire()
-Start-Process $exe -Wait; Start-Sleep 6
+Start-Process $exe; Start-Sleep 15   # l'installateur puis Vitrail, qui reste ouvert
 Verifier "installé : $(Compte)" ((Compte) -match 'fonds [1-9]')
 Stop-Process -Name Vitrail; Start-Sleep 1
 

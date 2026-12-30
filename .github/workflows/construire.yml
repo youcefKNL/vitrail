@@ -70,7 +70,7 @@ jobs:
         run: |
           # Quota anonyme de GitHub épuisé par les autres machines : les outils sont posés d'avance.
           reste=$(curl -s https://api.github.com/rate_limit | plutil -extract resources.core.remaining raw -); echo "requêtes restantes : $reste"
-          if [ "$reste" -lt 3 ]; then
+          if [ "$reste" -lt 20 ]; then
             o="$HOME/Library/Application Support/Vitrail/outils"; mkdir -p "$o"
             gh release download -R yt-dlp/yt-dlp -p yt-dlp_macos -D "$o" --clobber
             gh release download -R quickjs-ng/quickjs -p "qjs-darwin-$(uname -m)" -D "$o" --clobber
